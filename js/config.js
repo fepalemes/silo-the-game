@@ -490,12 +490,14 @@ export const STATIONS = [
     accent: 0xff6a2e,
     light: 0xff5522,
     fog: 0x3d2018,
-    roomHalfW: 7,
-    roomDepth: 15,
-    // The generator hall is monumental (new-references 089-098): three
-    // storeys of turbine, platforms and pipework. Nothing stands over a
-    // level-144 wing, and 9.4m keeps a roof within one level of the floor.
-    roomHeight: 9.4,
+    // The generator hall (js/world/generator.js, after the set model in
+    // references/silo-series-generator-room-3d-model-*): round, 26.8m
+    // across and 18m tall - two levels and more. Levels 142 and 143 have no
+    // wings to collide with, and the hall ends inside the shell.
+    roomShape: "round",
+    roomHalfW: 13.4,
+    roomDepth: 26.8,
+    roomHeight: 18,
     propType: "gerador",
     lore: [
       "Este é o coração: gira há mais tempo do que qualquer registro consegue provar.",

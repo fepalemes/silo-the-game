@@ -4,6 +4,7 @@ import { clamp, lerp } from "./mathutils.js";
 // The three lines that say where the player is. Shared with the headset HUD
 // (js/xr/hud.js), which has to draw the same thing without the DOM.
 export function levelLabels(info) {
+  if (info.place) return { key: `place:${info.place.name}`, name: info.place.name, sub: info.place.sub, number: info.place.number };
   const station = info.station;
   const stair = Boolean(info.fromStation);
   const lvl = stair ? Math.round(lerp(info.fromStation.level, info.toStation.level, info.progress)) : station.level;
@@ -23,7 +24,10 @@ export function initHud() {
     el["start-button"].disabled = false;
     el["start-button"].textContent = "Entrar no Silo →";
     el["status"].textContent = "Exploração em primeira pessoa · Fones recomendados";
-    el["start-button"].addEventListener("click", onStart);
+    el["start-button"].addEventListener("click", () => onStart(false));
+    const free = document.getElementById("free-button");
+    free.disabled = false;
+    free.addEventListener("click", () => onStart(true));
   }
   function hideStart() {
     el["start-screen"].hidden = true;

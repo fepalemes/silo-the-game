@@ -5,6 +5,7 @@ import { FACADE, GALLERY_COLUMNS, SIDE_ROOMS, WING_OFFSETS, WORLD, wingSpec } fr
 import { lerp, scaleHexColor, wrapToPi } from "../mathutils.js";
 import { makePlaqueTexture, makeSectorMapTexture } from "../textures.js";
 import { claimPanel, letteringMaterial, mountPlate, onPanel } from "./signs.js";
+import { kitMaterial } from "./kit.js";
 import {
   STRUCTURE_COLORS,
   floorRoughnessFor,
@@ -157,11 +158,9 @@ function buildStationShell(scene, station, { isFirst, isLast, detailed }) {
     segments: 20,
   });
 
-  // The very top opens into the dome (dome.js); the very bottom needs a floor
-  // under the light well.
-  if (isLast) {
-    landingGroup.add(new THREE.Mesh(buildDiscGeometry(WORLD.ringInnerR), floorMat));
-  }
+  // The very top opens into the dome (dome.js); the very bottom opens into
+  // the cavern of the digging machine (depths.js).
+  void isLast;
 
   // --- Outer wall, all the way round, with a doorway per wing ---
   // One InstancedMesh, not one Mesh per segment: 29 segments x 148 levels
@@ -525,6 +524,33 @@ function buildWing(scene, station, angleOffset, spec, wallTex, floorTex, withLor
 
 export function buildStation(scene, station, flags, interactables) {
   const { wallTex, floorTex } = buildStationShell(scene, station, flags);
+  // Every department keeps a porters' board by its landing (activities.js),
+  // and level 1 the start of the race down the stair.
+  if (flags.detailed) {
+    const boards = [["ENTREGAS", "CARREGADORES · " + String(station.level).padStart(3, "0"), { jobBoard: true, prompt: () => "[E] pegar uma entrega" }, station.theta + 0.75]];
+    if (station.level === 1) boards.push(["CORRIDA DA ESCADA", "NÍVEL 1 → 144 · CONTRA O RELÓGIO", { trial: true, prompt: () => "[E] largar na corrida da escada" }, station.theta - 0.75]);
+    for (const [title, sub, entry, bearing] of boards) {
+      const panel = claimPanel(station, bearing, 0.9);
+      if (!panel) continue;
+      const at = onPanel(panel, 0, 0.03);
+      const group = new THREE.Group();
+      group.position.set(at.x, station.y, at.z);
+      group.rotation.y = at.rotY;
+      scene.add(group);
+      mountPlate(group, letteringMaterial(makePlaqueTexture([title, sub], { fg: 0xffe2bd, bg: 0x1c1610 })), { w: 1.4, h: 0.7, x: 0, y: 1.75, z: 0, depth: 0.05 });
+      for (const x of [-0.45, 0, 0.45]) {
+        const slip = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.38), kitMaterial("paper"));
+        slip.position.set(x, 1.12, 0.03);
+        slip.rotation.z = (x - 0.1) * 0.2;
+        slip.raycast = () => {};
+        group.add(slip);
+      }
+      const target = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.4, 0.4), new THREE.MeshBasicMaterial({ visible: false }));
+      target.position.y = 1.45;
+      group.add(target);
+      interactables.push({ mesh: target, station, ...entry });
+    }
+  }
   // Generated levels are walkable rings with closed doors; only the authored
   // landmarks get corridors and a themed room behind them.
   if (!flags.detailed) return;
@@ -548,7 +574,7 @@ export function buildStation(scene, station, flags, interactables) {
         console.warn(`world.js: nenhum tema registrado para propType "${station.propType}" (nível ${station.level}) - sala ficará vazia`);
       }
       (builder || (() => {}))(wing.localGroup, station, wing.roomStart, wing.roomEnd, wing.roomHalfW, spec);
-      interactables.push({ mesh: wing.loreMesh, station });
+      interactables.push({ mesh: wing.loreMesh, station, record: true });
     } else if (SIDE_ROOM_BUILDERS[spec.kind]) {
       SIDE_ROOM_BUILDERS[spec.kind](wing.localGroup, station, wing.roomStart, wing.roomEnd, wing.roomHalfW, { ...spec, wing: wingLabels[i - 1] || `${i}`, interactables });
     } else {

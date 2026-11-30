@@ -423,3 +423,23 @@ na escada e gente nas salas (cafeteria, posto do xerife, bar, mercado,
 oficina, enfermaria). As figuras são simples e iguais no corpo e diferem na
 roupa, que segue o setor. São seis malhas instanciadas para todo mundo.
 A jornada que elas conduzem está no README.
+
+### O fundo: gerador, exaustores e a perfuratriz — 30/11/2026
+
+Referências novas em `references/`:
+
+- `silo-series-generator-room-3d-model-*`: o salão do gerador virou uma sala
+  redonda de 26,8 × 18 m (antes, uma caixa de 14 × 15 × 9,4 m). Está dentro
+  do limite do casco; nada construído acima ocupa aquele espaço (os níveis
+  142 e 143 não têm alas, e o `npm test` confere).
+- `siloep9_exhaustfans`: o chão do poço no 144, com os ventiladores.
+  Consequência: o poço passa a ter fundo no 144, e os quatro níveis abaixo
+  dele só se veem pela abertura da escada.
+- `lu00cp2cquge1` e `one-for-the-nerds-...`: a máquina de perfuração numa
+  caverna sob o 148. A conta de fã de "200 m de largura" não mudou a escala
+  do silo; a caverna tem a largura do casco (112 m) e 52 m de altura.
+
+Interpretação: a posição da caverna abaixo do 148 (na série ela fica sob o
+144, que lá é o último nível), a forma da torre e das pernas, a quantidade
+de ventiladores. A caverna se visita pelo elevador, mas a máquina em si não
+se escala.

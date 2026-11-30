@@ -183,8 +183,16 @@ software:
 
 | Vista | Draw calls | Triângulos |
 | --- | --- | --- |
-| Poço (`?view=shaft`) | ~395 | ~203 mil |
-| Da borda da galeria, olhando a fachada do outro lado | ~315 | ~344 mil (Quest: ~322 mil) |
+| Poço (`?view=shaft`) | ~230 | ~268 mil |
+| Galeria do nível 10, olhando a fachada do outro lado | ~305 | ~388 mil |
+| Galeria do 144 (exaustores, seis níveis construídos à mão em volta) | ~460 | ~330 mil |
+
+Desde 30/11/2026 as malhas estáticas de cada nível são fundidas por material
+depois de construídas (`js/world/merge.js`): o fundo do silo passava de 800
+draw calls e o poço caiu de ~395 para ~230. Ficam de fora o que o jogo
+ainda usa (portas, placas com letreiro, relíquias, alvos de interação,
+ventiladores). `?people=0` e `?dust=0` desligam pessoas e poeira para
+comparar.
 
 As fachadas são instanciadas em blocos de seis níveis e em dois alcances: o
 volume, as portas e as janelas até `?detail` metros, e as ferragens até 40%
@@ -328,6 +336,39 @@ O painel de missão mostra o passo atual e o que falta. Ninguém pula etapa,
 e relíquias achadas antes da hora contam quando a busca começa. Cada
 departamento visitado entra na lista "ir para um setor visitado" da pausa e
 do menu do óculos.
+
+## Atividades e modo livre
+
+- **Entregas de carregador.** Cada departamento tem um quadro ENTREGAS junto
+  ao patamar. Pegue uma carga e leve até o nível indicado, pela escada,
+  antes do relógio zerar; cada entrega paga fichas. Viajar pelo menu cancela
+  a entrega.
+- **Corrida da escada.** O quadro do nível 1 larga a corrida até o 144,
+  contra o relógio, e guarda o recorde.
+- **Caderneta.** Na pausa: registros lidos, relíquias, setores visitados,
+  entregas, fichas e o recorde da corrida.
+- **Exploração livre.** Botão na tela inicial (ou "Modo" na pausa e no menu
+  do óculos). Esconde as missões, libera todos os setores na lista de
+  viagem e permite ir a qualquer nível pelo número (no óculos, com +1/+10/+50).
+  A jornada fica guardada como estava.
+
+## O fundo do silo
+
+- **O salão do gerador** (nível 144, `js/world/generator.js`): redondo, 26,8 m
+  de diâmetro e 18 m de altura, a partir do modelo do set nas referências. O
+  tambor enferrujado pendurado sobre o plinto octogonal com consoles e a
+  escotilha de volante, passarelas laranja até as plataformas de bombas, a
+  passarela no alto da parede e as vigas da ponte rolante.
+- **O piso dos exaustores** (`js/world/depths.js`): o poço tem chão no 144, um
+  metro abaixo das galerias, com seis grandes ventiladores engradados que
+  giram, chaminés gradeadas, canos e lâmpadas âmbar. Ele fecha o poço: os
+  níveis 145 a 148 ficam abaixo, acessados pela escada.
+- **O Vão do Escavador**: sob o 148 há uma caverna da largura do silo com a
+  máquina que o cavou — a torre de tubulação e plataformas iluminadas,
+  a escada de treliça, as quatro pernas com rodas de corte. Vê-se pelo fundo
+  aberto do poço e se desce até ela pelo **elevador de carga** na parede da
+  galeria do 148 (há outro para subir). No chão da caverna dá para andar em
+  volta da máquina.
 
 ## O que existe nesta versão
 

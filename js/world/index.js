@@ -9,6 +9,8 @@ import { buildFacades } from "./facade.js";
 import { buildStation } from "./station.js";
 import { buildSafetySigns } from "./signs.js";
 import { buildDome } from "./dome.js";
+import { buildDiggerCavern, buildFanFloor } from "./depths.js";
+import { mergeStatic } from "./merge.js";
 
 export function buildWorld(scene, layout, { lightCount = 10, detailRange = 62 } = {}) {
   const structure = new THREE.Group();
@@ -23,6 +25,8 @@ export function buildWorld(scene, layout, { lightCount = 10, detailRange = 62 } 
   // slices of a few levels (scenery.js).
   for (const chunk of buildVerticalStructure(layout)) { scene.add(chunk.group); chunks.push(chunk); }
   const interactables = [];
+  // Things that move: { group, step(dt) }, stepped while their group shows.
+  const animators = [];
   for (const slope of layout.slopes) {
     const group = new THREE.Group();
     buildTransit(group, layout, slope);
@@ -35,8 +39,17 @@ export function buildWorld(scene, layout, { lightCount = 10, detailRange = 62 } 
       isFirst: i === 0, isLast: i === layout.stations.length - 1, detailed: !station.generated,
     }, interactables);
     scene.add(group);
-    chunks.push({ group, y: station.y });
+    chunks.push({ group, y: station.y, level: true });
+    // The floor of the light well, with its turning fans (depths.js).
+    if (station.id === "gerador") {
+      const floor = new THREE.Group();
+      floor.position.y = station.y;
+      group.add(floor);
+      animators.push({ group, step: buildFanFloor(floor, station) });
+    }
   });
+  // The cavern under the silo, with the machine that dug it.
+  chunks.push(buildDiggerCavern(scene, layout, interactables));
   // The facades behind the galleries, in blocks of levels like the risers'
   // fittings. After the stations, whose wall panels they are fixed to.
   chunks.push(...buildFacades(scene, layout, { range: detailRange }));
@@ -50,10 +63,16 @@ export function buildWorld(scene, layout, { lightCount = 10, detailRange = 62 } 
   const shadowLights = [];
   scene.traverse((object) => {
     if (object.isSpotLight && object.castShadow) shadowLights.push(object);
-    if (object.isPointLight) sources.push({ object, position: object.getWorldPosition(new THREE.Vector3()), color: object.color.clone(), intensity: object.intensity, distance: object.distance });
+    if (object.isPointLight) sources.push({ object, position: object.getWorldPosition(new THREE.Vector3()), color: object.color.clone(), intensity: object.intensity, distance: object.distance, priority: 1, basePriority: object.userData.priority || 1 });
   });
   for (const light of shadowLights) { scene.attach(light.target); scene.attach(light); }
   for (const source of sources) source.object.removeFromParent();
+  // Each level's static meshes merged by material (merge.js): the rooms built
+  // box by box cost hundreds of draw calls a level. What the game reaches
+  // for later stays as it is.
+  const reached = new Set(interactables.flatMap((e) => [e.mesh, e.visual].filter(Boolean)));
+  const keep = (o) => o.isLight || reached.has(o) || Boolean(o.name);
+  for (const chunk of chunks) if (chunk.level) mergeStatic(chunk.group, keep);
   // The pool is the whole per-pixel lighting bill, so its size is a quality
   // setting (js/quality.js) rather than a constant.
   const lights = Array.from({ length: lightCount }, () => {
@@ -76,8 +95,15 @@ export function buildWorld(scene, layout, { lightCount = 10, detailRange = 62 } 
       const visible = Math.abs(position.y-layout.stations[0].y) < 135;
       if (visible && !shadowRegionVisible) for (const light of shadowLights) light.shadow.needsUpdate=true;
       shadowRegionVisible=visible;
+      // Scene lights with a priority (the digging machine's, depths.js) only
+      // win their slots from inside the cavern: from the galleries above
+      // they would leave the player's own surroundings unlit, above all on
+      // the headset's four-light budget.
+      const below = position.y < layout.stations[layout.stations.length - 1].y - 2;
+      for (const source of sources) source.priority = below ? source.basePriority : 1;
       pool.select(sources,position);
     }
+    for (const a of animators) if (a.group.visible) a.step(dt);
     pool.advance(dt).forEach((slot,i) => {
       const light=lights[i],source=slot.source;
       light.intensity=source ? source.intensity*slot.weight : 0;

@@ -290,7 +290,7 @@ export function createCrowd(scene, layout) {
     time += dt;
     // The level the player is on or nearest to.
     let index = player.level;
-    if (index === null || index === undefined) {
+    if (typeof index !== "number") {
       index = 0;
       for (let i = 0; i < layout.stations.length; i++) if (Math.abs(layout.stations[i].y - eye.y) < Math.abs(layout.stations[index].y - eye.y)) index = i;
     }

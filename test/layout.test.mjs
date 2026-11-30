@@ -518,13 +518,28 @@ assert(approx(slopeOuterRadius(0.5), WORLD.stairOuterR), "slope radius at t=0.5 
       if (i > 0) assert(KINDS.includes(spec.kind) && spec.label, `${st.id} wing ${i}: a known room (${spec.kind}) with a name on its door`);
       const far = spec.shape === "round" ? roomStart + spec.depth : Math.hypot(roomStart + spec.depth, spec.halfW);
       assert(far < WORLD.shellR - 1, `${st.id} wing ${i} ends inside the shell (r=${far.toFixed(1)})`);
-      if (spec.height) assert(spec.height - WORLD.eyeHeight < LEVEL_HEIGHT, `${st.id} wing ${i}: a tall room still has a roof within a level (${spec.height}m)`);
+      // A room taller than a level rises through the levels above it: none
+      // of those may have wings of their own (they would be inside it).
+      if (spec.height > WORLD.roomHeight) {
+        const above = STATIONS.filter((o) => o.level < st.level && o.level >= st.level - Math.ceil(spec.height / LEVEL_HEIGHT));
+        assert(above.length === 0, `${st.id} wing ${i}: nothing authored stands inside its ${spec.height}m (${above.map((o) => o.id)})`);
+        assert(spec.height < 2.5 * LEVEL_HEIGHT, `${st.id} wing ${i}: tall, but not absurd (${spec.height}m)`);
+      }
     }
   }
   // The production's own placing of the departments (new-references 079-080).
   const at = Object.fromEntries(STATIONS.map((s) => [s.id, s.level]));
   assert(at.ti === 34 && at.judicial === 39 && at.rocas === 66 && at.bazar === 68 && at.enfermaria === 73, "IT 34, judicial 39, agriculture 66, market 68, medical 73, as on the production's shaft maps");
   assert(at.ninho === 18 && SIDE_ROOMS.topo[0].kind === "police", "the sheriff is on level 1, a deputy station on 18");
+}
+
+{
+  // Travel and "go to level N" put the player on the gallery beside the
+  // landing: that spot must be floor on every level (rings only, in Node;
+  // the props' obstacles are checked in the browser, tools/journey-check.cjs).
+  const layout = buildLayout();
+  const bad = layout.stations.filter((st) => !canStand(layout, { x: 19.5 * Math.cos(st.theta + 0.35), y: st.y, z: 19.5 * Math.sin(st.theta + 0.35), theta: st.theta, level: st.index }));
+  assert(bad.length === 0, `every level's arrival point is floor (${bad.map((s) => s.level)})`);
 }
 
 console.log(failures === 0 ? "\nALL TESTS PASSED" : `\n${failures} TEST(S) FAILED`);

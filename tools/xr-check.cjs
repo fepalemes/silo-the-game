@@ -87,7 +87,7 @@ const QUEST = 'Mozilla/5.0 (X11; Linux x86_64; Quest 3) AppleWebKit/537.36 (KHTM
  await frames(3);
  await page.evaluate(async () => {
   const { world, rig } = await import('/js/main.js'); const THREE = await import('three');
-  const plaque = world.interactables.find((entry) => entry.station?.id === 'topo' && !entry.isDoor).mesh;
+  const plaque = world.interactables.find((entry) => entry.station?.id === 'topo' && entry.record).mesh;
   const target = rig.worldToLocal(plaque.getWorldPosition(new THREE.Vector3()));
   const fake = window.__fakeXR;
   for (const [pose, from] of [[fake.right.pose, fake.right.pose], [fake.head, fake.head]]) {

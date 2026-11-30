@@ -311,3 +311,13 @@ body.in-headset #hud, body.in-headset #vignette { visibility: hidden; }
 .travel label { grid-column: 1 / -1; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: rgba(215, 205, 176, .7); }
 .travel select { font: inherit; font-size: 13px; padding: 9px 10px; background: rgba(13, 15, 17, .9); color: #d7cdb0; border: 1px solid rgba(255, 177, 90, .35); }
 .travel .cta { margin: 0; animation: none; }
+
+/* The running delivery or race, under the mission panel. */
+#activity { position: fixed; bottom: 96px; left: 50%; transform: translateX(-50%); text-align: center; padding: 10px 14px; background: rgba(13, 15, 17, .82); border: 1px solid rgba(255, 177, 90, .55); color: #ffe2bd; font: 13px/1.45 'Courier New', monospace; letter-spacing: .06em; max-width: 340px; }
+#activity.late { border-color: rgba(255, 90, 70, .8); color: #ffb8a8; }
+.travel input { font: inherit; font-size: 13px; padding: 9px 10px; background: rgba(13, 15, 17, .9); color: #d7cdb0; border: 1px solid rgba(255, 177, 90, .35); width: 100%; box-sizing: border-box; }
+/* The logbook on the pause panel. */
+.logbook { margin: 14px 0 6px; display: grid; grid-template-columns: 1fr auto; gap: 3px 14px; font: 12px/1.5 'Courier New', monospace; color: rgba(215, 205, 176, .85); }
+.logbook b { color: #ffe2bd; font-weight: normal; text-align: right; }
+.logbook .head { grid-column: 1 / -1; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: rgba(215, 205, 176, .6); }
+body.free-mode #mission-panel { display: none; }

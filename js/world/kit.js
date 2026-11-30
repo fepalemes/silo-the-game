@@ -50,6 +50,11 @@ const PALETTE = {
   leaf: { color: 0x4f6a3e, roughness: 0.9 },
   soil: { color: 0x3a2e24, roughness: 1 },
   rock: { color: 0x4a4038, roughness: 0.99 },
+  // The digging machine, deep in the dark: faintly lit by its own lamps, so
+  // it reads as a shape whatever the light pool picks.
+  rustLit: { color: 0x6e4a36, roughness: 0.8, metalness: 0.3, emissive: 0x4a2410 },
+  metalLit: { color: 0x3a3d42, roughness: 0.55, metalness: 0.45, emissive: 0x2c2822 },
+  steelLit: { color: 0x8a9096, roughness: 0.45, metalness: 0.5, emissive: 0x34302a },
   chalkboard: { color: 0x26302a, roughness: 0.9 },
   skyPaint: { color: 0x7fa6c4, roughness: 0.85 },
   leafLight: { color: 0x6f8a4a, roughness: 0.9 },
@@ -71,7 +76,7 @@ export function kitMaterial(name) {
     if (!spec) throw new Error(`kit: no material "${name}"`);
     materials.set(name, spec.basic !== undefined
       ? new THREE.MeshBasicMaterial({ color: new THREE.Color(spec.basic).multiplyScalar(spec.boost || 1) })
-      : new THREE.MeshStandardMaterial({ color: spec.color, roughness: spec.roughness ?? 0.8, metalness: spec.metalness ?? 0.04, side: THREE.DoubleSide }));
+      : new THREE.MeshStandardMaterial({ color: spec.color, roughness: spec.roughness ?? 0.8, metalness: spec.metalness ?? 0.04, emissive: spec.emissive ?? 0x000000, side: THREE.DoubleSide }));
   }
   return materials.get(name);
 }

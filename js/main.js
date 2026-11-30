@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { createProgress, createSaveStore, STEPS } from "./progress.js";
 import { RELICS, currentStep, hintFor, talkTo } from "./quests.js";
+import { clock, createActivities, makeJob } from "./activities.js";
 import { createCrowd } from "./world/people.js";
 import { createDust } from "./world/atmosphere.js";
 import { buildLayout, setWingCount, WING_OFFSETS, WORLD } from "./config.js";
@@ -211,7 +212,10 @@ function handleLockChange(locked) {
   }
 }
 
-hud.showStart(() => {
+// "Entrar"/"Continuar" keeps whichever mode was last chosen; "Exploração livre"
+// picks free mode, and the pause panel's Modo button goes back.
+hud.showStart((free) => {
+  setFreeMode(free || freeMode);
   audio.ensureContext();
   player.requestLock();
 });
@@ -324,8 +328,12 @@ function updateInteraction() {
     const person = crowd.talkable.resolve(hit);
     lookedAt = person ? { person, prompt: () => `[E] falar com ${person.name}` } : null;
   } else {
-    // A plaque behind a corridor wall must not be readable through that wall.
-    const front = hit ? raycaster.intersectObjects(hit.object.parent.children, true)[0] : null;
+    // A plaque behind a corridor wall must not be readable through that wall:
+    // tested against the whole level it belongs to (its walls may have been
+    // merged into one mesh elsewhere in the level, world/merge.js).
+    let levelRoot = hit?.object;
+    while (levelRoot?.parent && levelRoot.parent !== scene) levelRoot = levelRoot.parent;
+    const front = hit ? raycaster.intersectObjects([levelRoot], true).find((h) => h.object.visible !== false && (h.object.material?.visible ?? true) || h.object === hit.object) : null;
     lookedAt = hit && front?.object === hit.object ? interactables.find((entry) => entry.mesh === hit.object) : null;
   }
   if (lookedAt?.relic && !lookedAt.prompt) lookedAt.prompt = () => "[E] pegar o objeto";
@@ -342,13 +350,26 @@ function updateInteraction() {
 // Pause, save, comfort settings and travel, pointed at with the beam. The
 // screen has the same travel list on its pause screen.
 const prefs = (() => { try { return JSON.parse(localStorage.getItem("silo18.xr") || "{}"); } catch { return {}; } })();
-function savePrefs() { try { localStorage.setItem("silo18.xr", JSON.stringify({ fast: player.isFastXR(), seated: player.isSeated() })); } catch {} }
+function savePrefs() { try { localStorage.setItem("silo18.xr", JSON.stringify({ fast: player.isFastXR(), seated: player.isSeated(), free: freeMode })); } catch {} }
+// Free exploration: no missions on screen, every department in the travel
+// list, and any level by number. The journey's state is kept as it was.
+let freeMode = Boolean(prefs.free);
+function setFreeMode(on) {
+  freeMode = Boolean(on);
+  document.body.classList.toggle("free-mode", freeMode);
+  document.getElementById("jump").hidden = !freeMode;
+  document.getElementById("mode-button").textContent = freeMode ? "Modo: exploração livre" : "Modo: jornada";
+  savePrefs();
+  refreshTravelList();
+}
 player.setFastXR(Boolean(prefs.fast));
 if (prefs.seated) player.setSeated(true);
-let menuPage = "main", menuEntries = [];
-function visitedPlaces() { return layout.stations.filter((s) => !s.generated && progress.hasVisited(s.id)); }
+let menuPage = "main", menuEntries = [], jumpTarget = 1;
+function visitedPlaces() { return layout.stations.filter((s) => !s.generated && (freeMode || progress.hasVisited(s.id))); }
 // Arrive on the place's own gallery, beside the landing, facing the ring.
 function travelTo(st) {
+  // Whatever was being timed on the stair is void after a jump.
+  if (activities.cancel()) showActivity("Entrega ou corrida cancelada: você não desceu pela escada.");
   hud.hideLore();
   xrHud?.hideRecord();
   player.teleport({ x: 19.5 * Math.cos(st.theta + 0.35), y: st.y, z: 19.5 * Math.sin(st.theta + 0.35), theta: st.theta, level: st.index, yaw: Math.PI / 2 - st.theta - 0.35 });
@@ -360,7 +381,17 @@ function travelTo(st) {
 }
 function showMenu(page = "main") {
   menuPage = page;
-  if (page === "travel") {
+  if (page === "jump") {
+    const step = (d) => () => { jumpTarget = Math.max(1, Math.min(layout.stations.length, jumpTarget + d)); showMenu("jump"); };
+    menuEntries = [
+      { label: `Nível ${String(jumpTarget).padStart(3, "0")} · ir →`, action: () => { closeMenu(); travelTo(layout.stations[jumpTarget - 1]); } },
+      { label: "−1", action: step(-1) }, { label: "+1", action: step(1) },
+      { label: "−10", action: step(-10) }, { label: "+10", action: step(10) },
+      { label: "−50", action: step(-50) }, { label: "+50", action: step(50) },
+      { label: "Vão do Escavador ↓", action: () => { closeMenu(); travelToCavern(); } },
+      { label: "← Voltar", action: () => showMenu("main") },
+    ];
+  } else if (page === "travel") {
     const places = visitedPlaces();
     menuEntries = [
       ...places.map((st) => ({ label: `${String(st.level).padStart(3, "0")}  ${st.name}`, action: () => { closeMenu(); travelTo(st); } })),
@@ -369,7 +400,9 @@ function showMenu(page = "main") {
   } else {
     menuEntries = [
       { label: "Continuar", action: closeMenu },
-      { label: "Ir para um setor visitado →", action: () => showMenu("travel") },
+      { label: freeMode ? "Ir para um setor →" : "Ir para um setor visitado →", action: () => showMenu("travel") },
+      ...(freeMode ? [{ label: `Ir para o nível ${String(jumpTarget).padStart(3, "0")} →`, action: () => showMenu("jump") }] : []),
+      { label: `Modo: ${freeMode ? "exploração livre" : "jornada"}`, action: () => { setFreeMode(!freeMode); updateProgressUI(); showMenu("main"); } },
       { label: "Salvar progresso", action: () => { saveProgress(true); closeMenu(); } },
       { label: `Velocidade: ${player.isFastXR() ? "rápida" : "normal"}`, action: () => { player.setFastXR(!player.isFastXR()); savePrefs(); showMenu("main"); } },
       { label: `Modo sentado: ${player.isSeated() ? "ligado" : "desligado"}`, action: () => { player.setSeated(!player.isSeated()); savePrefs(); showMenu("main"); } },
@@ -377,7 +410,7 @@ function showMenu(page = "main") {
       { label: "Sair do modo VR", action: () => { closeMenu(); xr.exit(); } },
     ];
   }
-  xrHud?.openMenu(page === "travel" ? "Setores visitados" : "Silo 18 · Pausa", menuEntries);
+  xrHud?.openMenu(page === "travel" ? (freeMode ? "Setores" : "Setores visitados") : page === "jump" ? "Ir para o nível" : "Silo 18 · Pausa", menuEntries);
   player.setSuspended(true);
 }
 function closeMenu() {
@@ -404,10 +437,80 @@ function updateMenu() {
 // The same travel list on the screen's pause panel.
 const travelSelect = document.getElementById("travel-select");
 function refreshTravelList() {
+  refreshLogbook();
   const places = visitedPlaces();
   travelSelect.innerHTML = places.length ? places.map((st) => `<option value="${st.index}">${String(st.level).padStart(3, "0")} · ${st.name}</option>`).join("") : "<option value=''>Nenhum setor visitado ainda</option>";
   document.getElementById("travel-button").disabled = !places.length;
 }
+// Free mode: any level by number, and the cavern under the last one.
+function travelToCavern() {
+  const down = interactables.find((e) => e.lift === "down");
+  if (!down) return;
+  activities.cancel();
+  player.teleport(down.to);
+  vignette?.flash?.();
+  renderDirty = true;
+}
+document.getElementById("jump-button").addEventListener("click", () => {
+  const n = Math.round(Number(document.getElementById("jump-level").value));
+  if (!(n >= 1 && n <= layout.stations.length)) return;
+  jumpTarget = n;
+  travelTo(layout.stations[n - 1]);
+  player.requestLock();
+});
+document.getElementById("jump-level").addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") document.getElementById("jump-button").click(); });
+document.getElementById("mode-button").addEventListener("click", () => { setFreeMode(!freeMode); updateProgressUI(); });
+
+// --- Deliveries and the stair race (activities.js) ---------------------------
+const activities = createActivities(progress.stats());
+// The clock deliveries and the race are timed by: it only runs while the game
+// is being played, so a pause, the menu or the headset in standby does not
+// count against a deadline.
+let gameTime = 0;
+const activityEl = document.getElementById("activity");
+let activityText = "", noticeUntil = 0;
+function showActivity(text, seconds = 5) {
+  activityText = text;
+  noticeUntil = gameTime + seconds;
+  activityEl.textContent = text;
+  activityEl.hidden = false;
+  activityEl.classList.remove("late");
+  xrHud?.setNotice(text);
+}
+function updateActivity() {
+  const now = gameTime;
+  const state = player.getState();
+  const event = activities.tick(typeof state.level === "number" ? state.level : null, now);
+  if (event) {
+    progress.setStats(activities.stats());
+    if (event.type === "delivered") showActivity(`Entrega feita no nível ${layout.stations[event.job.to].level} em ${clock(event.seconds)} · +${event.job.reward} ficha${event.job.reward > 1 ? "s" : ""}`, 7);
+    else if (event.type === "late") { showActivity(`Entrega atrasada: ${event.job.cargo} não chegou ao nível ${layout.stations[event.job.to].level}.`, 7); activityEl.classList.add("late"); }
+    else showActivity(`Corrida da escada: ${clock(event.seconds)}${event.best ? " · novo recorde!" : ""}`, 9);
+    saveProgress(false);
+    audio.interact();
+  }
+  const job = activities.job(), trial = activities.trial();
+  let text = null;
+  if (job) text = `ENTREGA · ${job.cargo} → nível ${layout.stations[job.to].level} · ${clock(job.deadline - now)}`;
+  else if (trial) text = `CORRIDA DA ESCADA · 1 → 144 · ${clock(now - trial.started)}`;
+  if (text) {
+    if (text !== activityText) { activityText = text; activityEl.textContent = text; activityEl.hidden = false; xrHud?.setMission(text); }
+  } else if (now > noticeUntil && !activityEl.hidden) { activityEl.hidden = true; activityText = ""; lastProgressUI = ""; updateProgressUI(); }
+}
+function refreshLogbook() {
+  const stats = progress.stats(), authored = layout.stations.filter((s) => !s.generated);
+  const snap = progress.snapshot();
+  const rows = [
+    ["Registros lidos", `${snap.records.length}/${authored.length}`],
+    ["Relíquias", `${snap.items.length}/${RELICS.length}`],
+    ["Setores visitados", `${authored.filter((s) => progress.hasVisited(s.id)).length}/${authored.length}`],
+    ["Entregas", `${stats.deliveries}${stats.late ? ` · ${stats.late} atrasadas` : ""}`],
+    ["Fichas de carregador", String(stats.tokens)],
+    ["Corrida da escada", stats.bestDescent === null ? "—" : clock(stats.bestDescent)],
+  ];
+  document.getElementById("logbook").innerHTML = `<div class="head">Caderneta</div>` + rows.map(([k, v]) => `<span>${k}</span><b>${v}</b>`).join("");
+}
+
 document.getElementById("travel-button").addEventListener("click", () => {
   const st = layout.stations[Number(travelSelect.value)];
   if (!st || travelSelect.value === "") return;
@@ -445,6 +548,38 @@ function interact() {
       xrHud?.setNotice(message);
     }
     person.wait = 4;
+    audio.interact();
+    return;
+  }
+  // A porters' board: a delivery against the clock, down or up the stair.
+  if (lookedAt?.jobBoard) {
+    const now = gameTime;
+    const current = activities.job();
+    if (current) {
+      openText("Entrega em andamento", [`Leve ${current.cargo} ao nível ${layout.stations[current.to].level}.`, `Faltam ${clock(current.deadline - now)}. Pela escada: viajar pelo menu cancela a entrega.`], hitPoint);
+      return;
+    }
+    const job = activities.takeJob(makeJob(lookedAt.station.index, layout.stations.length), now);
+    const to = layout.stations[job.to];
+    openText(`Entrega · ${job.cargo}`, [`Do nível ${lookedAt.station.level} ao nível ${to.level}${to.generated ? "" : ` (${to.name})`}.`, `Você tem ${clock(job.seconds)}. Chegue à galeria do nível pela escada.`, `Paga ${job.reward} ficha${job.reward > 1 ? "s" : ""} de carregador.`], hitPoint);
+    audio.interact();
+    return;
+  }
+  if (lookedAt?.trial) {
+    activities.startTrial(gameTime);
+    openText("Corrida da escada", ["Do nível 1 ao 144, pela escada, contra o relógio.", "O relógio já está correndo. Feche este aviso e desça.", `Recorde: ${progress.stats().bestDescent === null ? "nenhum ainda" : clock(progress.stats().bestDescent)}.`], hitPoint);
+    audio.interact();
+    return;
+  }
+  // The cargo lift down to the digging machine's cavern, and back.
+  if (lookedAt?.lift) {
+    activities.cancel();
+    player.teleport(lookedAt.to);
+    vignette?.flash?.();
+    const message = lookedAt.lift === "down" ? "O Vão do Escavador" : "Nível 148 · O Limiar";
+    document.getElementById("save-notice").textContent = message;
+    xrHud?.setNotice(message);
+    renderDirty = true;
     audio.interact();
     return;
   }
@@ -520,6 +655,7 @@ function animate() {
   if (!player.isActive() && !presenting && !renderDirty && frameCount >= 8) return;
   renderDirty = false;
   const motion = player.update(dt);
+  if (player.isActive() && !xrHud?.menuOpen()) gameTime += dt;
   const state = player.getState();
   // World position, not camera.position: in a headset that is only the
   // head's offset inside the rig.
@@ -541,6 +677,7 @@ function animate() {
     if (here && !here.generated && progress.visit(here.id)) saveProgress(false);
   }
   updateMenu();
+  if (started) updateActivity();
 
   const info = describeLocation(layout, state.theta, state.level);
   const labels = hud.setLocation(info);

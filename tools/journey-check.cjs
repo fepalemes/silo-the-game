@@ -70,7 +70,86 @@ const BASE = process.env.BASE || 'http://localhost:8080';
  assert(/Relíquia/.test(taken.title), 'and read');
  await page.screenshot({ path: 'shots/journey-relic.png' });
 
+ await page.keyboard.press('KeyE');
+ await page.waitForFunction(() => document.getElementById('lore-panel').hidden);
+
+ // Every level's arrival point (travel, "go to level N") is standable, props and all.
+ const unstandable = await page.evaluate(async () => {
+  const { layout } = await import('/js/main.js'); const { canStand } = await import('/js/collision.js');
+  return layout.stations.filter((st) => !canStand(layout, { x: 19.5 * Math.cos(st.theta + 0.35), y: st.y, z: 19.5 * Math.sin(st.theta + 0.35), theta: st.theta, level: st.index })).map((s) => s.level);
+ });
+ assert.deepEqual(unstandable, [], 'every arrival point is clear');
+
+ // A delivery from the board on level 1, carried to its level.
+ const job = await page.evaluate(async () => {
+  const { world, player, layout } = await import('/js/main.js');
+  const board = world.interactables.find((e) => e.jobBoard && e.station.level === 1);
+  const THREE = await import('three'); const at = board.mesh.getWorldPosition(new THREE.Vector3());
+  const a = Math.atan2(at.z, at.x), x = 21 * Math.cos(a), z = 21 * Math.sin(a), st = layout.stations[0];
+  player.teleport({ x, y: st.y, z, theta: st.theta, level: 0, yaw: Math.atan2(-(at.x - x), -(at.z - z)), pitch: 0 });
+  return true;
+ });
+ await frames(4);
+ await page.waitForFunction(() => /entrega/.test(document.getElementById('interact-prompt').textContent) && !document.getElementById('interact-prompt').hidden, null, { timeout: 30000 });
+ await page.keyboard.press('KeyE');
+ await page.waitForFunction(() => !document.getElementById('lore-panel').hidden);
+ await page.keyboard.press('KeyE');
+ await page.waitForFunction(() => /ENTREGA/.test(document.getElementById('activity').textContent), null, { timeout: 30000 });
+ const to = await page.evaluate(async () => {
+  const { player, layout } = await import('/js/main.js');
+  const timer = document.getElementById('activity').textContent;
+  const m = /nível (\d+)/.exec(timer); const st = layout.stations[Number(m[1]) - 1];
+  player.teleport({ x: 19.5 * Math.cos(st.theta + 0.35), y: st.y, z: 19.5 * Math.sin(st.theta + 0.35), theta: st.theta, level: st.index });
+  return { timer, level: st.level };
+ });
+ assert(/ENTREGA/.test(to.timer), `the clock shows (${to.timer})`);
+ await page.waitForFunction(() => /Entrega feita/.test(document.getElementById('activity').textContent), null, { timeout: 30000 });
+ assert.equal(await page.evaluate(async () => (await import('/js/main.js')).progress.stats().deliveries), 1, 'and it counts');
+
+ // Down the cargo lift to the digging machine, walk a little, and back up.
+ await page.evaluate(async () => {
+  const { world, player } = await import('/js/main.js');
+  player.teleport(world.interactables.find((e) => e.lift === 'down').to);
+ });
+ await frames(6);
+ const below = await page.evaluate(async () => {
+  const { player, layout } = await import('/js/main.js'); const { resolveMove } = await import('/js/collision.js');
+  const s = player.getState(); const moved = resolveMove(layout, s, 0.5, 0.5);
+  return { level: s.level, label: document.getElementById('level-name').textContent, moved: Math.hypot(moved.x - s.x, moved.z - s.z), y: s.y, last: layout.stations.at(-1).y };
+ });
+ assert.equal(below.level, 'vao', 'the lift takes the player to the cavern');
+ assert(below.y < below.last - 40 && below.moved > 0.3, 'its floor is walkable, far under the last level');
+ assert(/ESCAVADOR/.test(below.label), `and the HUD says where (${below.label})`);
+ // Saved down there, it comes back down there.
+ await page.keyboard.press('KeyP');
+ const savedLevel = await page.evaluate(() => JSON.parse(localStorage.getItem('silo18.progress.v1')).player.level);
+ assert.equal(savedLevel, 'vao', 'a save in the cavern is accepted');
+ // The fans on level 144's floor turn.
+ const fan = await page.evaluate(async () => {
+  const { scene, player, layout } = await import('/js/main.js');
+  const st = layout.stations[143];
+  player.teleport({ x: 19.5 * Math.cos(st.theta + 0.35), y: st.y, z: 19.5 * Math.sin(st.theta + 0.35), theta: st.theta, level: 143 });
+  const f = scene.getObjectByName('exhaust-fan');
+  const read = () => [f.rotation.y, f.matrixWorld.elements[0]];
+  for (let i = 0; i < 4; i++) await new Promise((r) => requestAnimationFrame(r));
+  const a = read();
+  for (let i = 0; i < 4; i++) await new Promise((r) => requestAnimationFrame(r));
+  return [a, read()];
+ });
+ assert(fan[0][0] !== fan[1][0] && fan[0][1] !== fan[1][1], 'the exhaust fans turn');
+
+ await page.screenshot({ path: 'shots/journey-digger.png' });
+
+ // Free mode: any level by number.
+ await page.evaluate(() => document.exitPointerLock());
+ await page.waitForFunction(() => !document.getElementById('pause-screen').hidden);
+ await page.click('#mode-button');
+ assert(!(await page.locator('#jump').isHidden()), 'free mode offers a level by number');
+ await page.fill('#jump-level', '77');
+ await page.click('#jump-button');
+ await page.waitForFunction(async () => (await import('/js/main.js')).player.getState().level === 76, null, { timeout: 30000 });
+
  assert.deepEqual(errors, [], 'no runtime errors');
- console.log('JOURNEY CHECKS PASSED: people about, the sheriff talks and sends the player on, the mission panel follows, a relic is taken');
+ console.log('JOURNEY CHECKS PASSED: people about, the sheriff talks and sends the player on, the mission panel follows, a relic is taken, every arrival point clear, a delivery made, the lift to the digging machine, saving down there, the fans turning, free mode by level number');
  } finally { await browser.close(); }
 })().catch((e) => { console.error(e); process.exit(1); });

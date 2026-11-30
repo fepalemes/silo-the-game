@@ -52,4 +52,32 @@ assert(createSaveStore(()=>({setItem(){throw Error('full')}}),layout,'test').sav
   assert(store.save(p, run.snapshot()).save && createProgress(store.load().save.progress).items().length === RELICS.length, 'relics survive a save');
   assert(store.save(p, { ...run.snapshot(), items: ['bogus'] }).error, 'an unknown relic is refused');
 }
-console.log('PROGRESS TESTS PASSED: roundtrip, orientation, out-of-order objectives, corrupt/incompatible saves, denied storage, quota failure, the journey from the sheriff to the bottom');
+// Deliveries and the stair race.
+{
+  const { createActivities, makeJob, timeFor, validStats } = await import('../js/activities.js');
+  let seed = 1; const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 300; i++) {
+    const from = Math.floor(rand() * 148), job = makeJob(from, 148, rand);
+    assert(job.to >= 0 && job.to < 148 && job.to !== from, `a delivery goes somewhere else on the stair (${from} -> ${job.to})`);
+    assert(job.seconds === timeFor(Math.abs(job.to - from)) && job.reward >= 1);
+  }
+  const a = createActivities();
+  a.takeJob({ from: 10, to: 20, cargo: 'graxa', seconds: 100, reward: 2 }, 0);
+  assert.equal(a.tick(15, 50), null, 'passing other levels does nothing');
+  assert.equal(a.tick(20, 60).type, 'delivered', 'arriving in time delivers');
+  assert.deepEqual([a.stats().deliveries, a.stats().tokens], [1, 2]);
+  a.takeJob({ from: 10, to: 20, cargo: 'graxa', seconds: 10, reward: 1 }, 100);
+  assert.equal(a.tick(12, 111).type, 'late', 'too slow is late');
+  a.startTrial(200);
+  assert.equal(a.tick(143, 330).seconds, 130, 'the race ends on level 144');
+  a.startTrial(400);
+  assert(!a.tick(143, 600).best && a.stats().bestDescent === 130, 'a slower race keeps the record');
+  a.takeJob({ from: 1, to: 2, cargo: 'x', seconds: 9, reward: 1 }, 0);
+  assert(a.cancel() && !a.job(), 'a jump voids the delivery');
+  assert(validStats(undefined) && validStats(a.stats()) && !validStats({ deliveries: -1 }), 'tallies validate');
+  const saved = createProgress(); saved.setStats(a.stats());
+  assert(store.save(p, saved.snapshot()).save && createProgress(store.load().save.progress).stats().bestDescent === 130, 'the record survives a save');
+  const old = { ...saved.snapshot() }; delete old.stats; delete old.items; delete old.visited;
+  assert(store.save(p, old).save, 'a save from before the tallies still loads');
+}
+console.log('PROGRESS TESTS PASSED: roundtrip, orientation, out-of-order objectives, corrupt/incompatible saves, denied storage, quota failure, the journey from the sheriff to the bottom, deliveries and the stair race');

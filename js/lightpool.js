@@ -7,7 +7,7 @@ export function createLightPool(size = 10) {
     const retained = new Set(slots.map(s => s.target));
     const ranked = sources.map(source => {
       const d2 = (source.position.x-position.x)**2 + (source.position.y-position.y)**2 + (source.position.z-position.z)**2;
-      return { source, d2, score: source.intensity / (1+d2) * (retained.has(source) ? 1.15 : 1) };
+      return { source, d2, score: source.intensity * (source.priority || 1) / (1+d2) * (retained.has(source) ? 1.15 : 1) };
     }).filter(s => s.d2 < (s.source.distance+12)**2).sort((a,b) => b.score-a.score).slice(0,size).map(s=>s.source);
     if (!initialized) {
       slots.forEach((slot,i) => { slot.source=slot.target=ranked[i] || null;slot.weight=slot.source ? 1 : 0; });

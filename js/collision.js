@@ -167,6 +167,15 @@ function probe(layout, prevState) {
     const pz = prevState.z + dz;
     const r = Math.hypot(px, pz);
 
+    // A place off the rings and the stair, reached some other way (the
+    // cavern under the silo, by its lift: world/depths.js). It brings its own
+    // floor and says where a body fits on it.
+    if (typeof level === "string") {
+      const place = layout.places?.[level];
+      if (!place || !place.walkable(px, pz, pr)) return null;
+      return { x: px, y: place.y, z: pz, theta: prevState.theta, level };
+    }
+
     if (level !== null) {
       const station = layout.stations[level];
       // On a level, `theta` is pinned to that level's landing and the player's
@@ -239,6 +248,8 @@ function probe(layout, prevState) {
 // For the HUD: which level the player is on (or between), and a fog/ambient
 // colour blended smoothly along the descent.
 export function describeLocation(layout, theta, level = null) {
+  const place = typeof level === "string" ? layout.places?.[level] : null;
+  if (place) return { station: place.station, place, progress: 1, fog: place.station.fog, light: place.station.light };
   if (level !== null) {
     const station = layout.stations[level];
     return { station, progress: 1, fog: station.fog, light: station.light };

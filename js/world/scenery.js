@@ -142,9 +142,11 @@ export function buildVerticalStructure(layout) {
   const first = stations[0], last = stations[stations.length - 1];
   const span = {
     shell: [first.y + 14, last.y - 14],
-    core: [first.y + WORLD.roomHeight + 0.01, last.y - 3],
+    // Down into the head of the digging machine (depths.js).
+    core: [first.y + WORLD.roomHeight + 0.01, last.y - 5],
     columns: [first.y + WORLD.roomHeight, last.y - 0.6],
-    risers: [first.y + WORLD.roomHeight + DOME.drum, last.y - 1],
+    // Down to the floor of the cavern under the silo (depths.js).
+    risers: [first.y + WORLD.roomHeight + DOME.drum, last.y - 52],
   };
   const R = WORLD.shellR;
   const shellSurface = resolveSurface(getWallSurface(1), [46, 1]);

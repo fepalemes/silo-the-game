@@ -46,7 +46,7 @@ const BASE = process.env.BASE || 'http://localhost:8080';
  return page.evaluate(async ({ only, part, parts }) => {
   const { scene, layout } = await import('/js/main.js');
   const THREE = await import('three');
-  const { WORLD, LEVEL_HEIGHT } = await import('/js/config.js');
+  const { WORLD, LEVEL_HEIGHT, WING_OFFSETS } = await import('/js/config.js');
   const { resolveMove, surfaceY } = await import('/js/collision.js');
   scene.updateMatrixWorld(true);
 
@@ -92,7 +92,17 @@ const BASE = process.env.BASE || 'http://localhost:8080';
    // prop, the far side of the shaft - is the level doing its job.
    const isShell = (object) => { for (let o = object; o; o = o.parent) if (o.name === 'structure') return true; return false; };
    const outside = (x, z) => Math.hypot(x, z) > R + 0.7;
-   const escaped = (hit, ox, oz, dx, dz, far) => (hit ? isShell(hit.object) && outside(hit.point.x, hit.point.z) : outside(ox + dx * far, oz + dz * far));
+   // Under the last level is the cavern of the digging machine (depths.js):
+   // a ray that ends in its open air has not left the silo.
+   const cavernTop = layout.stations.at(-1).y - 0.7;
+   // A round hall taller than the level (the generator's): a ray that ends
+   // in its open air has not left either.
+   const hall = st.roomShape === 'round' && st.roomHeight ? (() => {
+    const a = (st.wingRotation || 0) + WING_OFFSETS[0], c = R + WORLD.corridorLen + st.roomHalfW;
+    return { x: c * Math.cos(a), z: c * Math.sin(a), r: st.roomHalfW, top: st.y + st.roomHeight };
+   })() : null;
+   const inHall = (x, y, z) => hall && Math.hypot(x - hall.x, z - hall.z) < hall.r && y < hall.top;
+   const escaped = (hit, ox, oz, dx, dz, far, oy = Infinity, dy = 0) => (hit ? isShell(hit.object) && outside(hit.point.x, hit.point.z) : oy + dy * far >= cavernTop && !inHall(ox + dx * far, oy + dy * far, oz + dz * far) && outside(ox + dx * far, oz + dz * far));
 
    let leaks = 0, noFloor = 0, noRoof = 0, walksThrough = 0;
    const seen = new Set();
@@ -108,7 +118,8 @@ const BASE = process.env.BASE || 'http://localhost:8080';
     // The deck and the bays stand in the open shaft; everywhere else is indoors.
     const indoors = Math.hypot(cell.x, cell.z) > WORLD.ringInnerR + 0.4;
     const roof = indoors ? cast(targets, cell.x, st.y + EYE, cell.z, 0, 1, 0, 60) : true;
-    if (!roof || roof.distance > LEVEL_HEIGHT) { noRoof++; record('NO-ROOF', cell, { what: roof ? `roof ${roof.distance.toFixed(1)}m up` : 'nothing above' }, { tx: cell.x + 0.01, ty: st.y + 20, tz: cell.z }); }
+    // A hall taller than a level (the generator's) has its roof higher.
+    if (!roof || roof.distance > Math.max(LEVEL_HEIGHT, (st.roomHeight || 0) + 1)) { noRoof++; record('NO-ROOF', cell, { what: roof ? `roof ${roof.distance.toFixed(1)}m up` : 'nothing above' }, { tx: cell.x + 0.01, ty: st.y + 20, tz: cell.z }); }
     // Every step out of this cell that the flood took, at waist and head
     // height, must be clear of geometry: the body walks along it.
     for (const [dx, dz] of [[STEP, 0], [0, STEP]]) {
@@ -132,9 +143,11 @@ const BASE = process.env.BASE || 'http://localhost:8080';
       // of wall with floor and ceiling, and stop before leaving this storey -
       // far enough to reach the ceiling of the tallest room (the generator
       // hall, 9.4m), or a ray ending in mid-air under it counts as a leak.
-      const far = rise ? (Math.abs(rise) > 1 ? 12 : 22) : 200, scale = 1 / Math.hypot(1, rise);
+      // Only inside the tall hall itself, past its corridor.
+      const tall = Math.hypot(cell.x, cell.z) > R + WORLD.corridorLen ? st.roomHeight || 0 : 0;
+      const far = rise ? (Math.abs(rise) > 1 ? Math.max(12, tall * 1.3) : Math.max(22, tall * 3)) : 200, scale = 1 / Math.hypot(1, rise);
       const hit = cast(targets, cell.x, st.y + EYE, cell.z, Math.cos(a), rise, Math.sin(a), far);
-      if (!escaped(hit, cell.x, cell.z, Math.cos(a) * scale, Math.sin(a) * scale, far)) continue;
+      if (!escaped(hit, cell.x, cell.z, Math.cos(a) * scale, Math.sin(a) * scale, far, st.y + EYE, rise * scale)) continue;
       leaks++;
       record('LEAK', cell, { what: `from the ${zone}, ${rise > 0 ? 'looking up' : rise < 0 ? 'looking down' : 'level'}: ${hit ? describe(hit.object) : 'open fog'}`, toward: +a.toFixed(2) }, { tx: cell.x + Math.cos(a) * 10, ty: st.y + EYE + rise * 10, tz: cell.z + Math.sin(a) * 10 });
      }
@@ -158,7 +171,7 @@ const BASE = process.env.BASE || 'http://localhost:8080';
        for (const rise of [0, 0.45, -0.45, 1.7, -1.7]) {
         const far = rise ? 40 : 200, scale = 1 / Math.hypot(1, rise);
         const hit = cast(stairTargets, ox, y, oz, Math.cos(d), rise, Math.sin(d), far);
-        if (!escaped(hit, ox, oz, Math.cos(d) * scale, Math.sin(d) * scale, far)) continue;
+        if (!escaped(hit, ox, oz, Math.cos(d) * scale, Math.sin(d) * scale, far, y, rise * scale)) continue;
         stairLeaks++;
         const cell = { x: ox, z: oz };
         record('LEAK', cell, { what: `from the stair, ${rise > 1 ? 'looking up steeply' : rise > 0 ? 'looking up' : rise < -1 ? 'looking down steeply' : rise < 0 ? 'looking down' : 'level'}: ${hit ? describe(hit.object) : 'open fog'}`, toward: +d.toFixed(2) }, { tx: ox + Math.cos(d) * 10, ty: y + rise * 10, tz: oz + Math.sin(d) * 10 });

@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { WORLD } from "../config.js";
+import { buildGeneratorHall } from "./generator.js";
 import { makeGrateTexture, mulberry32 } from "../textures.js";
 import { addBox } from "./primitives.js";
 import {
@@ -326,4 +327,4 @@ function mecanica(group, station, x0, x1, hw) {
   kit.finish();
 }
 
-export const MAIN_ROOM_BUILDERS = { judicial, ninho, creche, enfermaria, bazar, rocas, agua, ti, mecanica };
+export const MAIN_ROOM_BUILDERS = { judicial, ninho, creche, enfermaria, bazar, rocas, agua, ti, mecanica, gerador: buildGeneratorHall };
