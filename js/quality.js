@@ -8,11 +8,13 @@
 export const PROFILES = {
   // `detail`: how far above and below the player (metres, beyond a block's
   // own half-height) the facades' doors, balconies and stairs are drawn.
-  desktop: { bloom: true, shadows: true, lights: 10, normalMaps: true, pixelRatio: 1.5, xrFrameRate: null, detail: 62 },
+  // `haze`: the shaft's murk (world/atmosphere.js). `lampShadows`: the
+  // nearest pooled light casts real shadows (world/index.js).
+  desktop: { bloom: true, shadows: true, lights: 10, normalMaps: true, pixelRatio: 1.5, xrFrameRate: null, detail: 62, haze: true, lampShadows: true },
   // Deliberately conservative: nothing here has been measured on a headset
   // yet. Start low, read the frame rate on the device, then hand quality back
   // with ?lights=, ?shadows=1 and so on until it stops holding.
-  quest: { bloom: false, shadows: false, lights: 4, normalMaps: true, pixelRatio: 1, xrFrameRate: 72, detail: 36 },
+  quest: { bloom: false, shadows: false, lights: 4, normalMaps: true, pixelRatio: 1, xrFrameRate: 72, detail: 36, haze: false, lampShadows: false },
 };
 
 // Standalone headsets identify their browser; a desktop with a tethered
@@ -41,6 +43,8 @@ export function pickQuality(params, userAgent = "") {
     normalMaps: flag(params.get("normals"), base.normalMaps),
     lights: params.has("lights") && Number.isFinite(lights) ? Math.max(1, Math.min(10, Math.round(lights))) : base.lights,
     pixelRatio: base.pixelRatio,
+    haze: flag(params.get("haze"), base.haze),
+    lampShadows: flag(params.get("shadows"), base.shadows) && flag(params.get("lampshadows"), base.lampShadows),
     xrFrameRate: params.has("hz") && Number.isFinite(hz) && hz > 0 ? hz : base.xrFrameRate,
     detail: params.has("detail") && Number.isFinite(detail) ? Math.max(10, Math.min(200, detail)) : base.detail,
   };

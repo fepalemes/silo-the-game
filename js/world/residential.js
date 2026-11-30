@@ -9,6 +9,7 @@ import { makeSignTexture } from '../textures.js';
 import { letteringMaterial, mountPlate } from './signs.js';
 import { WALL_THICKNESS } from './primitives.js';
 import { getWallSurface as wallSurface } from './materials.js';
+import { furnishHome } from './home.js';
 
 const FRAME_MAT = new THREE.MeshStandardMaterial({ color: 0x434a3e, roughness: .8, metalness: .15, side: THREE.DoubleSide });
 
@@ -192,6 +193,8 @@ export function buildResidential(scene, station, angle, interactables) {
       box(b-.55,.04,s*9.25,.9,.08,.95,0xaaa894);
       box(b-.18,1.25,s*9.25,.04,2.4,.04,0x666e63);
       lamp(a+1.7,s*8.5);lamp(a+4.8,s*8.5,0xd2d9c2);
+      // 28-A is the player's own (home.js): bed, chest, shelf, planter.
+      if(room.id==='apt-28-a')furnishHome(group,box,{a,b,s,station,interactables});
       // Small potted plant; foliage uses shaded material, not emission.
       addCylinder(group,{x:b-.45,y:.25,z:s*6.5,r:.22,r2:.16,h:.45,color:0x896149});
       for(let i=0;i<5;i++) {

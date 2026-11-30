@@ -15,7 +15,7 @@ const IDLE = { moveX: 0, moveY: 0, turn: 0, brisk: false };
 // so what moves instead is `rig`, the group the camera hangs from - and there
 // is no eye height, pitch or head-bob to apply, because the player's own neck
 // supplies all three.
-export function createPlayer({ camera, domElement, layout, initialState, onLockChange, onFootstep, onLockError, frozen = false, rig = null, xr = null }) {
+export function createPlayer({ camera, domElement, layout, initialState, onLockChange, onFootstep, onLockError, frozen = false, rig = null, xr = null, canSprint = () => true, pace = () => 1 }) {
   const state = { level: null, ...initialState };
   let yaw = initialState.yaw ?? -Math.PI / 2;
   let pitch = initialState.pitch ?? 0;
@@ -27,6 +27,34 @@ export function createPlayer({ camera, domElement, layout, initialState, onLockC
 
   let suspended = false;
   let presenting = false;
+  // On a ladder (layout.ladders, world/depths.js): which, and how high up
+  // it the feet are. Collision is off; the ladder is the only way to go.
+  let climb = null;
+  const CLIMB_SPEED = 1.4;
+  const ladderHeight = (l) => l.top.y - l.bottom.y;
+  function climbSpot(l, h) {
+    // A little out from the rungs, facing them.
+    const r = Math.hypot(l.rungs.x, l.rungs.z) + 0.45, a = l.bearing;
+    return { x: r * Math.cos(a), z: r * Math.sin(a), y: l.bottom.y + h };
+  }
+  // Moves up (+) or down the ladder; at either end, steps off onto it.
+  function climbBy(dh) {
+    const l = climb.ladder, H = ladderHeight(l);
+    climb.h = clamp(climb.h + dh, -0.01, H + 0.01);
+    const rung = Math.floor(climb.h / 0.3);
+    if (rung !== climb.rung) { climb.rung = rung; onFootstep?.(); }
+    if (climb.h >= H) return finishClimb("top");
+    if (climb.h <= 0 && dh < 0) return finishClimb("bottom");
+    Object.assign(state, climbSpot(l, climb.h));
+    return true;
+  }
+  function finishClimb(end) {
+    const l = climb.ladder, at = l[end];
+    climb = null;
+    Object.assign(state, { x: at.x, z: at.z, y: at.y, level: at.level });
+    lastHead = null;
+    return true;
+  }
   let pose = { x: 0, z: 0, yaw: 0 };
   let lastHead = null;
   let strideLeft = XR_COMFORT.stride;
@@ -119,6 +147,18 @@ export function createPlayer({ camera, domElement, layout, initialState, onLockC
 
     // A record being read freezes the stick, never the head.
     const input = suspended ? IDLE : xr.readInput();
+    if (climb) {
+      // Hand over hand: a hand gripping a rung that moves down lifts the
+      // body by as much. The stick climbs too, for anyone who would rather.
+      const pull = xr.climbPull?.() || 0;
+      const l = climb.ladder, stick = -input.moveY, rate = CLIMB_SPEED * (l.speed || 1) * (stick < 0 ? l.slide || 1 : 1);
+      if (!suspended) climbBy(pull + stick * rate * dt * 0.8);
+      if (!climb) { pose = alignRig(state, head, pose.yaw); return { moving: false, sprinting: false, travel: 0 }; }
+      pose = alignRig(state, head, pose.yaw);
+      rig.position.set(pose.x, state.y + height.update(head.y, dt), pose.z);
+      rig.rotation.y = pose.yaw;
+      return { moving: Math.abs(pull) > 1e-4, sprinting: false, travel: 0, climbing: true };
+    }
     const tune = fastXR ? { ...XR_COMFORT, walk: XR_COMFORT.walk * XR_COMFORT.fast, brisk: XR_COMFORT.brisk * XR_COMFORT.fast } : XR_COMFORT;
     const result = stepLocomotion(layout, state, pose, head, input, dt, tune);
     Object.assign(state, result.state);
@@ -150,8 +190,17 @@ export function createPlayer({ camera, domElement, layout, initialState, onLockC
 
     const forwardInput = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0);
     const rightInput = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
-    const sprinting = Boolean(keys.ShiftLeft || keys.ShiftRight);
-    const speed = sprinting ? PLAYER_SPEED.sprint : PLAYER_SPEED.walk;
+    if (climb) {
+      // A rope (layout.ladders.corda) is quicker, and quicker still sliding down.
+      const l = climb.ladder, rate = CLIMB_SPEED * (l.speed || 1) * (forwardInput < 0 ? l.slide || 1 : 1);
+      if (locked && !suspended && forwardInput) climbBy(forwardInput * rate * dt);
+      camera.position.set(state.x, state.y + WORLD.eyeHeight, state.z);
+      camera.rotation.y = yaw;
+      camera.rotation.x = pitch;
+      return { moving: Boolean(forwardInput), sprinting: false, climbing: Boolean(climb) };
+    }
+    const sprinting = Boolean(keys.ShiftLeft || keys.ShiftRight) && canSprint();
+    const speed = (sprinting ? PLAYER_SPEED.sprint : PLAYER_SPEED.walk) * pace();
 
     let dx = 0;
     let dz = 0;
@@ -218,18 +267,30 @@ export function createPlayer({ camera, domElement, layout, initialState, onLockC
     setFastXR: (on) => { fastXR = Boolean(on); },
     isFastXR: () => fastXR,
     getState: () => state,
+    // Ladders (layout.ladders): onto one from the end the player is at.
+    startClimb(ladder, end) {
+      if (climb) return false;
+      climb = { ladder, h: end === "top" ? ladderHeight(ladder) - 0.02 : 0.02, rung: -1 };
+      Object.assign(state, climbSpot(ladder, climb.h), { level: null });
+      if (!presenting) { yaw = ladder.yaw; pitch = end === "top" ? -0.5 : 0.35; }
+      lastHead = null;
+      return true;
+    },
+    isClimbing: () => Boolean(climb),
+    climbing: () => climb && { id: climb.ladder.id, h: climb.h, height: ladderHeight(climb.ladder) },
     // Puts the body somewhere else outright. In a headset the rig has to be
     // lined up under the head again, or the next frame would try to walk the
     // body back to where the head still appears to be.
     // `yaw`/`pitch`, when given, turn the screen camera too - which is how
     // tools/audit.cjs flies one page around the whole silo.
     teleport: ({ yaw: nextYaw, pitch: nextPitch, ...next }) => {
+      climb = null;
       Object.assign(state, next);
       if (Number.isFinite(nextYaw)) yaw = nextYaw;
       if (Number.isFinite(nextPitch)) pitch = clamp(nextPitch, -MAX_PITCH, MAX_PITCH);
       lastHead = null;
     },
-    snapshot: () => ({
+    snapshot: () => climb ? { ...climb.ladder.bottom, theta: state.theta, yaw: climb.ladder.yaw, pitch: 0 } : ({
       x: state.x, y: state.y, z: state.z, theta: state.theta, level: state.level,
       yaw: presenting ? pose.yaw + (lastHead?.yaw || 0) : yaw,
       pitch: presenting ? 0 : pitch,

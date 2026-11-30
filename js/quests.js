@@ -5,6 +5,8 @@
 //
 // All text is the project's own. Names and events are invented for the
 // game; nothing here retells an episode.
+import { CLUES, MYSTERY, clueHint } from "./mystery.js";
+export { CLUES };
 
 // The first three steps, on level 1.
 export const FIRST_STEPS = [
@@ -64,13 +66,16 @@ export const JOURNEY = [
   { id: "bottom", title: "Desça ao fundo de tudo", hint: "Nível 148, o Limiar. Leia o registro no corredor.", record: "limiar" },
 ];
 
-export const STEPS = [...FIRST_STEPS, ...JOURNEY];
+// The mystery's chapters (mystery.js) follow the journey. Saves check their
+// completed steps against this list: append, never rename or remove.
+export const STEPS = [...FIRST_STEPS, ...JOURNEY, ...MYSTERY];
 
 export const currentStep = (completed) => STEPS.find((s) => !completed.includes(s.id)) || null;
 
 // What the panel says about a step: the relic hunt lists what is left.
-export function hintFor(step, items = []) {
+export function hintFor(step, items = [], clues = []) {
   if (!step) return "Você chegou ao fim desta história. O silo continua aberto: explore.";
+  if (step.clues) return clueHint(step, clues);
   if (!step.relics) return step.hint;
   const left = RELICS.filter((r) => !items.includes(r.id));
   return `Faltam ${left.length}: ${left.map((r) => r.where).join(" · ")}.`;
@@ -79,10 +84,10 @@ export function hintFor(step, items = []) {
 // Steps that complete themselves from what has already happened: relics found
 // before the hunt began, a record read before the step that asks for it.
 // Returns the ids to mark complete, in order.
-export function settle(completed, items = [], records = []) {
+export function settle(completed, items = [], records = [], clues = []) {
   const done = [...completed], added = [];
   for (let step = currentStep(done); step; step = currentStep(done)) {
-    const ready = (step.relics && RELICS.every((r) => items.includes(r.id))) || (step.record && records.includes(step.record));
+    const ready = (step.relics && RELICS.every((r) => items.includes(r.id))) || (step.record && records.includes(step.record)) || (step.clues && step.clues.every((c) => clues.includes(c)));
     if (!ready) break;
     done.push(step.id);
     added.push(step.id);

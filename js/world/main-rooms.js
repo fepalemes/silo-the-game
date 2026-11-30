@@ -155,7 +155,9 @@ function enfermaria(group, station, x0, x1, hw) {
   for (let x = x0 + 1.5; x < x1 - 1; x += 2.2) ceilingPanel(kit, x, 0, H, { w: 1.5, d: 0.3 });
   personAt(group, x0 + 3.0, -1.7, Math.PI, "work", { wear: "medical" });
   personAt(group, x1 - 1.9, 0.5, Math.PI / 2, "work", { wear: "medical" });
-  lights(kit, x0, x1, 0xeef6f2, 2, 11);
+  // The hospital: the whitest, hardest light in the silo.
+  lights(kit, x0, x1, 0xf4fbff, 3, 13);
+  kit.sign(["ENFERMARIA", "✚  PRONTO ATENDIMENTO"], { x: x1 - 0.03, y: 2.4, z: 0, w: 1.6, h: 0.5, rotY: -Math.PI / 2, fg: 0xd23a2a, bg: 0xf2f2ec });
   kit.finish();
 }
 
@@ -214,7 +216,8 @@ function rocas(group, station, x0, x1, hw) {
   personAt(group, x0 + 4.0, 2.8, 0, "work", { wear: "farm" });
   personAt(group, x0 + 8.0, -2.8, Math.PI, "work", { wear: "farm" });
   kit.sign(["CADA SEMENTE É CONTADA", "AS ROÇAS · 66"], { x: x0 + 0.03, y: 2.4, z: -hw + 0.9, w: 1.3, h: 0.36, rotY: Math.PI / 2, fg: 0xd8e8c0, bg: 0x1e2a1a });
-  lights(kit, x0, x1, station.light, 2, 9);
+  // Grow lights, violet (kit glowGrow): the farm floors read by their colour.
+  lights(kit, x0, x1, 0xc48cff, 3, 11);
   kit.finish();
 }
 

@@ -184,28 +184,32 @@ function populate(layout, index) {
     return p;
   };
   const blocked = (a) => GALLERY_COLUMNS.angles.some((c) => gapAt(a, c) < 0.09) || gapAt(a, st.theta) < WORLD.landingHalfAngle + 0.08 || (st.bays || []).some((b) => gapAt(a, b.bearing) < b.halfWidth + 0.06);
+  // The market floor is the busiest in the silo (and the top, round the
+  // cafeteria, the next).
+  const busy = st.id === "bazar" ? 3 : st.id === "topo" ? 1.5 : 1;
   // Walking the gallery, both ways round.
-  const walkers = 3 + Math.floor(rand() * 3);
+  const walkers = Math.round((3 + Math.floor(rand() * 3)) * busy);
   for (let i = 0; i < walkers; i++) {
     const r = 18.4 + rand() * 3, a = rand() * TAU;
-    person({ mode: "walk", r, a, dir: rand() < 0.5 ? 1 : -1, speed: 0.9 + rand() * 0.5, y: st.y });
+    person({ mode: "walk", r, a, dir: rand() < 0.5 ? 1 : -1, speed: 0.9 + rand() * 0.5, y: st.y, ambient: true });
   }
   // On the parapet, looking down.
   for (let i = 0, tries = 0; i < 2 + Math.floor(rand() * 2) && tries < 20; tries++) {
     const a = rand() * TAU;
     if (blocked(a)) continue;
     const r = WORLD.ringInnerR + 0.62;
-    person({ mode: "lean", r, a, x: r * Math.cos(a), z: r * Math.sin(a), y: st.y, yaw: Math.atan2(-Math.cos(a), -Math.sin(a)) });
+    person({ mode: "lean", r, a, x: r * Math.cos(a), z: r * Math.sin(a), y: st.y, yaw: Math.atan2(-Math.cos(a), -Math.sin(a)), ambient: true });
     i++;
   }
   // Pairs talking by the doors.
-  for (let i = 0; i < 1 + Math.floor(rand() * 2); i++) {
+  const pairs = Math.round((1 + Math.floor(rand() * 2)) * busy);
+  for (let i = 0; i < pairs; i++) {
     const a = rand() * TAU, r = 21.2;
     for (const side of [-1, 1]) {
       const b = a + side * 0.03;
       const x = r * Math.cos(b), z = r * Math.sin(b);
       const other = a - side * 0.03;
-      person({ mode: "chat", x, z, y: st.y, yaw: Math.atan2(r * Math.cos(other) - x, r * Math.sin(other) - z) });
+      person({ mode: "chat", x, z, y: st.y, yaw: Math.atan2(r * Math.cos(other) - x, r * Math.sin(other) - z), ambient: true });
     }
   }
   // In the rooms: whoever the room builders asked for (rooms.js, main-rooms.js).
@@ -235,7 +239,7 @@ function porters(layout, index) {
       skin: SKIN[Math.floor(rand() * SKIN.length)], hair: HAIR[Math.floor(rand() * HAIR.length)], top: style[0], legs: style[1], bald: rand() < 0.15,
       name: `${FIRST[Math.floor(rand() * FIRST.length)]} ${LAST[Math.floor(rand() * LAST.length)]}`,
       lines: ["Carga para o 72. Abra caminho, por favor.", "Doze andares com isto nas costas. Os carregadores são o que mantém o silo de pé.", "Não, não pode ajudar. A carga é registrada no meu nome."],
-      line: null, carry: true,
+      line: null, carry: true, ambient: true,
     };
   }).map((p) => ({ ...p, line: p.lines[Math.floor(p.seed * p.lines.length)] }));
 }
@@ -269,6 +273,11 @@ export function createCrowd(scene, layout) {
   const levels = new Map(), flights = new Map();
   let active = [];
   let center = -1;
+  // How many of the silo's strangers are about: 1 by day, less at night
+  // (js/life.js). The people of the journey, and those at work in the
+  // rooms who are on duty, stay at their posts.
+  let presence = 1;
+  const about = (p) => p.character || (p.ambient ? p.seed < presence : p.seed < 0.35 + presence * 0.65);
   function gather(index) {
     const out = [];
     for (let i = Math.max(0, index - 1); i <= Math.min(layout.stations.length - 1, index + 1); i++) {
@@ -301,7 +310,7 @@ export function createCrowd(scene, layout) {
     const crates = [];
     let used = 0;
     // Nearest first, so a full pool drops the far ones.
-    const placed = active.map((p) => {
+    const placed = active.filter(about).map((p) => {
       if (p.mode === "walk") { p.x = p.r * Math.cos(p.a); p.z = p.r * Math.sin(p.a); }
       if (p.mode === "climb") { p.x = p.r * Math.cos(p.theta); p.z = p.r * Math.sin(p.theta); p.y = surfaceY(layout, p.theta); }
       return { p, d: Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z) };
@@ -379,5 +388,11 @@ export function createCrowd(scene, layout) {
     },
   };
 
-  return { group, update, talkable, people: () => slots };
+  return {
+    group, update, talkable, people: () => slots,
+    // A level just built (world/index.js): the people its rooms asked for
+    // were not known when the level was first gathered.
+    forget(index) { if (levels.delete(index)) center = -1; },
+    setPresence(value) { presence = value; },
+  };
 }

@@ -136,7 +136,9 @@ export function shopSign(id, headline, lines = []) {
 // landing where the stair arrives - which is what notices 1 and 3 are literally
 // about. One InstancedMesh per notice covers all 148 levels, so the whole
 // silo's signage costs four draw calls rather than six hundred meshes.
-export function buildSafetySigns(scene, layout) {
+// `stations`: the levels to sign - a block of them at a time, as the silo is
+// built nearest the player first (index.js); the batches hide with that block.
+export function buildSafetySigns(scene, stations, group = scene) {
   const bearings = [0.55, 2.35, 3.9, 5.3];
   const dummy = new THREE.Object3D();
   const batches = SAFETY_NOTICES.map((spec) => ({ spec, matrices: [] }));
@@ -145,7 +147,8 @@ export function buildSafetySigns(scene, layout) {
   // claimPanel): never across a door or a porthole, never in a wing's doorway,
   // and flat against the panel rather than hovering off a curve that is not
   // there. Where no bare panel is near enough, the notice is simply left out.
-  layout.stations.forEach((station, index) => {
+  stations.forEach((station) => {
+    const index = station.index;
     // Notice 1 (the rail warning) belongs at the landing, facing whoever steps
     // off the stair; the rest are spaced around the ring. Bearings are relative
     // to this level's own landing, which no longer sits at a fixed compass
@@ -171,6 +174,7 @@ export function buildSafetySigns(scene, layout) {
     mesh.instanceMatrix.needsUpdate = true;
     mesh.name = `signs-${spec.id}`;
     mesh.raycast = () => {};
-    scene.add(mesh);
+    mesh.computeBoundingSphere();
+    group.add(mesh);
   }
 }

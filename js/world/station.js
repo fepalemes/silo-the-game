@@ -43,6 +43,8 @@ import { THEME_BUILDERS, themeGeneric } from "./themes.js";
 import { SIDE_ROOM_BUILDERS } from "./rooms.js";
 import { MAIN_ROOM_BUILDERS } from "./main-rooms.js";
 import { buildCeilingBeams } from "./scenery.js";
+import { buildPosts } from "./posts.js";
+import { placeClues } from "./clues.js";
 
 // One level of the silo, as a full 360-degree ring floor.
 //
@@ -457,7 +459,8 @@ function buildWing(scene, station, angleOffset, spec, wallTex, floorTex, withLor
       color: tint(station.wall),
     });
   }
-  for (let i = 0; i < 2; i++) {
+  // An unlit wing (config.js SIDE_ROOMS `dark`) keeps its dead fittings.
+  for (let i = 0; i < 2 && !spec.dark; i++) {
     const x = lerp(corridorStart + 1.5, roomStart - 1.5, i);
     addGlow(localGroup, { x, y: H - 0.3, z: 0, color: station.light, mount: "ceiling", ceilingY: H });
   }
@@ -466,8 +469,19 @@ function buildWing(scene, station, angleOffset, spec, wallTex, floorTex, withLor
   const hw = spec.halfW;
   // A round hall builds its own shell (cafeteria.js, rooms.js).
   const boxRoom = spec.shape !== "round";
-  if (boxRoom) {
+  if (boxRoom && spec.hole) {
+    // A hole in the floor (the way down, depths.js): the floor in four
+    // pieces round it.
+    const h = spec.hole(roomStart, roomEnd, hw);
+    const piece = (x0, x1, z0, z1) => { if (x1 - x0 > 0.01 && z1 - z0 > 0.01) addBox(localGroup, { x: (x0 + x1) / 2, y: -0.03, z: (z0 + z1) / 2, w: x1 - x0, h: 0.06, d: z1 - z0, map: floorTex, repeat: [(x1 - x0) / 3, (z1 - z0) / 3], color: tint(station.floor) }); };
+    piece(roomStart, h.x0, -hw, hw);
+    piece(h.x1, roomEnd, -hw, hw);
+    piece(h.x0, h.x1, -hw, h.z0);
+    piece(h.x0, h.x1, h.z1, hw);
+  } else if (boxRoom) {
     addBox(localGroup, { x: roomMidX, y: -0.03, z: 0, w: roomEnd - roomStart, h: 0.06, d: hw * 2, map: floorTex, repeat: [roomDepth / 3, (hw * 2) / 3], color: tint(station.floor) });
+  }
+  if (boxRoom) {
     addBox(localGroup, { x: roomMidX, y: roomH + 0.03, z: 0, w: roomEnd - roomStart, h: 0.06, d: hw * 2, color: tint(station.wall) });
     for (const side of [-1, 1]) {
       addBox(localGroup, { x: roomMidX, y: roomH / 2, z: side * (hw + 0.12), w: roomEnd - roomStart, h: roomH, d: 0.24, map: wallTex, repeat: [roomDepth / 3, roomH / H], color: tint(station.wall) });
@@ -501,6 +515,7 @@ function buildWing(scene, station, angleOffset, spec, wallTex, floorTex, withLor
   });
   for (const x of [corridorStart + 3, roomStart - 2]) {
     addBox(localGroup, { x, y: H - 0.07, z: 0, w: 1.2, h: 0.12, d: 0.28, color: 0x363a33 });
+    if (spec.dark) { addBox(localGroup, { x, y: H - 0.14, z: 0, w: 1.05, h: 0.04, d: 0.19, color: 0x2a2b28 }); continue; }
     addBox(localGroup, { x, y: H - 0.14, z: 0, w: 1.05, h: 0.04, d: 0.19, color: 0xffe2b8, emissive: 0xffd5a0, emissiveIntensity: 1.2 });
     const light = new THREE.PointLight(0xffdeb3, 16, 9, 2);
     light.position.set(x, H - 0.4, 0);
@@ -554,6 +569,8 @@ export function buildStation(scene, station, flags, interactables) {
   // Generated levels are walkable rings with closed doors; only the authored
   // landmarks get corridors and a themed room behind them.
   if (!flags.detailed) return;
+  // Shop counters, and on 144 the panels a breakdown is fixed at (posts.js).
+  buildPosts(scene, station, interactables);
 
   const wingLabels = ["B", "C"];
   WING_OFFSETS.forEach((offset, i) => {
@@ -577,6 +594,8 @@ export function buildStation(scene, station, flags, interactables) {
       interactables.push({ mesh: wing.loreMesh, station, record: true });
     } else if (SIDE_ROOM_BUILDERS[spec.kind]) {
       SIDE_ROOM_BUILDERS[spec.kind](wing.localGroup, station, wing.roomStart, wing.roomEnd, wing.roomHalfW, { ...spec, wing: wingLabels[i - 1] || `${i}`, interactables });
+      // The mystery's papers and the things that open its chapters (clues.js).
+      placeClues(wing.localGroup, station, spec.kind, wing.roomStart, wing.roomEnd, wing.roomHalfW, interactables);
     } else {
       themeGeneric(wing.localGroup, station, wing.roomStart, wing.roomEnd, wing.roomHalfW, wingLabels[i - 1] || `${i}`);
     }

@@ -8,6 +8,7 @@ try {
  page.on('pageerror',e=>errors.push(e.message));
  await page.goto(process.env.BASE || 'http://localhost:8080/');
  await page.waitForFunction(()=>!document.getElementById('start-button').disabled,null,{timeout:90000});
+ await page.waitForFunction(() => document.body.dataset.world === 'complete', null, { timeout: 240000, polling: 250 });
  // Generous screenshot timeouts: this runs on a software rasteriser with bloom
  // on, where one frame takes seconds and the first ones also compile shaders.
  await page.screenshot({path:'shots/menu.png',timeout:120000});
@@ -35,6 +36,7 @@ try {
  assert(await page.locator('#pause-status').textContent().then(t=>t.includes('Progresso salvo')));
  await page.reload();
  await page.waitForFunction(()=>!document.getElementById('start-button').disabled,null,{timeout:90000});
+ await page.waitForFunction(() => document.body.dataset.world === 'complete', null, { timeout: 240000, polling: 250 });
  assert.equal(await page.locator('#start-button').textContent(),'Continuar exploração →');
  const restored=await page.evaluate(async()=>{const {player,progress}=await import('/js/main.js');return {player:player.snapshot(),progress:progress.snapshot()}});
  for(const key of ['x','y','z','theta','yaw','pitch'])assert(Math.abs(restored.player[key]-saved.player[key])<1e-8,`restored ${key}`);

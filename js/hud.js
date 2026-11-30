@@ -60,7 +60,37 @@ export function initHud() {
     el["lore-panel"].hidden = false;
   }
   const showLore = (station) => showText(`${station.name} · NÍVEL ${station.level}`, station.lore);
-  return { showStart, hideStart, setPaused, setLocation, setDepth, showLore, showText,
+  // A short list to pick from with the number keys: a counter, the
+  // backpack, the chest (js/main.js openChoices). `labels` in order.
+  const choice = document.getElementById("choice-panel");
+  function showChoices(title, lines, labels) {
+    choice.querySelector(".title").textContent = title;
+    choice.querySelector(".lines").replaceChildren(...lines.map((text) => { const p = document.createElement("p"); p.textContent = text; return p; }));
+    choice.querySelector("ol").replaceChildren(...labels.map((label, i) => {
+      const li = document.createElement("li");
+      li.innerHTML = `<b>${i + 1}</b>`;
+      li.append(document.createTextNode(` ${label}`));
+      return li;
+    }));
+    choice.hidden = false;
+  }
+  // The hour and the needs, under the level's name.
+  let lastClock = "", lastNeeds = "";
+  function setClock(text) { if (text !== lastClock) { document.getElementById("clock").textContent = text; lastClock = text; } }
+  function setNeeds(needs) {
+    const key = JSON.stringify(needs);
+    if (key === lastNeeds) return;
+    lastNeeds = key;
+    document.getElementById("needs").replaceChildren(...needs.map(({ label, value, low }) => {
+      const row = document.createElement("span");
+      row.className = low ? "low" : "";
+      row.innerHTML = `${label} <i style="--v:${Math.round(value)}%"></i>`;
+      return row;
+    }));
+  }
+  return { showStart, hideStart, setPaused, setLocation, setDepth, showLore, showText, showChoices, setClock, setNeeds,
+    hideChoices: () => { choice.hidden = true; },
+    isChoiceOpen: () => !choice.hidden,
     setInteractVisible: (visible) => { el["interact-prompt"].hidden = !visible; },
     hideLore: () => { el["lore-panel"].hidden = true; },
     isLoreOpen: () => !el["lore-panel"].hidden,

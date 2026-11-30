@@ -7,6 +7,7 @@ const assert=require('node:assert/strict');
   page.on('pageerror',e=>errors.push(e.message));
   await page.goto(`${process.env.BASE || 'http://localhost:8080'}/?bloom=0`);
   await page.waitForFunction(()=>!document.querySelector('#start-button').disabled,null,{timeout:90000});
+ await page.waitForFunction(() => document.body.dataset.world === 'complete', null, { timeout: 240000, polling: 250 });
   await page.click('#start-button');await page.waitForFunction(()=>document.pointerLockElement!==null);
   await page.evaluate(async()=>{
    const {player,camera,layout}=await import('/js/main.js'),{WING_OFFSETS}=await import('/js/config.js');
@@ -100,6 +101,7 @@ const assert=require('node:assert/strict');
   console.log('alley traversal verified',{reachedPlaza:alley.outbound,returned:alley.back,crossingBlocks:alley.jogsCrossed});
   await page.keyboard.press('p');
   await page.reload();await page.waitForFunction(()=>!document.querySelector('#start-button').disabled,null,{timeout:90000});
+ await page.waitForFunction(() => document.body.dataset.world === 'complete', null, { timeout: 240000, polling: 250 });
   assert(await page.evaluate(async()=>{const {world}=await import('/js/main.js');return world.interactables.find(e=>e.id==='apt-28-a').getOpen()}));
   assert.deepEqual(errors,[]);console.log('RESIDENTIAL CHECKS PASSED: E opens door, six closed/open routes, bedrooms/bathrooms, return paths, obstruction guard, restored door state, alley dog-leg out and back, plaza reached');
  }finally{await browser.close()}

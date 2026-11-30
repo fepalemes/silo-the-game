@@ -75,16 +75,33 @@ export function createXRSession({ renderer, camera, rig, frameRate = null, onSta
   // closes the menu. The Touch controllers' own menu button is the system's
   // and never reaches the page. Polled every frame by the game, even while
   // the stick is frozen behind an open menu.
-  const held = new Map();
+  const held = new Map(), heldLamp = new Map();
   function pollButtons() {
-    let menu = false;
+    let menu = false, lamp = false;
     for (const hand of connected()) {
       const pressed = Boolean(hand.source.gamepad?.buttons?.[5]?.pressed);
       if (pressed && !held.get(hand)) menu = true;
       held.set(hand, pressed);
+      // X or A (button 4): the lantern in the hand (js/xr/hands.js).
+      const lampPressed = Boolean(hand.source.gamepad?.buttons?.[4]?.pressed);
+      if (lampPressed && !heldLamp.get(hand)) lamp = true;
+      heldLamp.set(hand, lampPressed);
     }
-    return { menu };
+    return { menu, lamp };
   }
+
+  // Each tracked hand: where it is (the grip, in the rig's space), whether
+  // its grip and trigger are squeezed. js/xr/hands.js grabs and climbs with
+  // these; a grip that is holding something is not also running.
+  const grabbing = new Set();
+  function hands() {
+    return connected().map((c) => ({
+      id: c.source.handedness || "none", grip: c.grip, ray: c.ray,
+      squeeze: Boolean(c.source.gamepad?.buttons?.[1]?.pressed),
+      trigger: Boolean(c.source.gamepad?.buttons?.[0]?.pressed),
+    }));
+  }
+  const setGrabbing = (id, on) => { if (on) grabbing.add(id); else grabbing.delete(id); };
 
   // Left stick walks and right stick turns. With a single controller, that
   // one walks: being able to move matters more than being able to turn, which
@@ -100,8 +117,9 @@ export function createXRSession({ renderer, camera, rig, frameRate = null, onSta
       moveX: move.x,
       moveY: move.y,
       turn: turner ? snapTurn(stick(turner.source.gamepad).x) : 0,
-      // Grip squeezed, or the stick clicked in - on either hand.
-      brisk: Boolean(buttons[1]?.pressed || buttons[3]?.pressed || turner?.source.gamepad?.buttons?.[1]?.pressed),
+      // Grip squeezed, or the stick clicked in - on either hand. A grip that
+      // is holding a rung or an object is not running.
+      brisk: Boolean((buttons[1]?.pressed && !grabbing.has(mover?.source.handedness)) || buttons[3]?.pressed || (turner?.source.gamepad?.buttons?.[1]?.pressed && !grabbing.has(turner?.source.handedness))),
     };
   }
 
@@ -145,6 +163,7 @@ export function createXRSession({ renderer, camera, rig, frameRate = null, onSta
     onEnd?.();
   });
 
+  let climbPull = 0;
   let entering = false;
   async function enter() {
     if (entering || renderer.xr.isPresenting) return;
@@ -162,6 +181,12 @@ export function createXRSession({ renderer, camera, rig, frameRate = null, onSta
     readInput,
     readHead,
     pollButtons,
+    hands,
+    setGrabbing,
+    // Set by js/xr/hands.js each frame: how far the gripping hands pulled
+    // the body up a ladder (metres), read by the player.
+    climbPull: () => climbPull,
+    setClimbPull: (value) => { climbPull = value; },
     pointer,
     beam,
     // The hand the wrist panel rides on: the one that is not pointing, when

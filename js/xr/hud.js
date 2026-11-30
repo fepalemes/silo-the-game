@@ -85,13 +85,19 @@ export function createXRHud({ scene, camera }) {
   scene.add(root);
 
   const level = { number: "", name: "", sub: "" };
-  let mission = "", notice = "";
+  let mission = "", notice = "", status = "";
   function paintWrist() {
-    wrist.paint(JSON.stringify([level, mission, notice]), (ctx) => {
+    wrist.paint(JSON.stringify([level, mission, notice, status]), (ctx) => {
       const pad = 26, inner = wrist.width - pad * 2;
       ctx.fillStyle = DIM;
       ctx.font = `19px ${MONO}`;
-      ctx.fillText(level.number, pad, 46, inner);
+      ctx.fillText(level.number, pad, 46, inner * 0.55);
+      // The hour and the needs, on the right of the first line.
+      ctx.textAlign = "right";
+      ctx.fillStyle = INK;
+      ctx.fillText(status, wrist.width - pad, 46, inner * 0.44);
+      ctx.textAlign = "left";
+      ctx.fillStyle = DIM;
       ctx.fillStyle = INK;
       ctx.font = `bold 40px ${MONO}`;
       ctx.fillText(level.name, pad, 100, inner);
@@ -109,7 +115,7 @@ export function createXRHud({ scene, camera }) {
     });
   }
 
-  let recordOpen = false;
+  let recordOpen = false, heldBy = null;
   const recordAnchor = new THREE.Vector3();
   function showRecord(title, paragraphs, anchor) {
     recordOpen = true;
@@ -250,7 +256,14 @@ export function createXRHud({ scene, camera }) {
     }
 
     record.mesh.visible = recordOpen;
-    if (recordOpen) {
+    if (recordOpen && heldBy) {
+      // Held in the hand (js/xr/hands.js): just above it, turned to the face,
+      // read by bringing the hand closer.
+      heldBy.getWorldPosition(hand);
+      record.mesh.position.copy(hand).add(toward.set(0, 0.2, 0));
+      record.mesh.scale.setScalar(0.55);
+      record.mesh.lookAt(head);
+    } else if (recordOpen) {
       // Held between the reader and the plaque, at arm's length when there is
       // room and closer (and proportionally smaller) when there is not.
       toward.subVectors(recordAnchor, head);
@@ -282,8 +295,11 @@ export function createXRHud({ scene, camera }) {
     setLevel: (labels) => { Object.assign(level, labels); paintWrist(); },
     setMission: (text) => { mission = text; paintWrist(); },
     setNotice: (text) => { notice = text; paintWrist(); },
+    setStatus: (text) => { if (text !== status) { status = text; paintWrist(); } },
     showRecord,
-    hideRecord: () => { recordOpen = false; },
+    hideRecord: () => { recordOpen = false; heldBy = null; },
+    // The record follows this object (a hand) instead of staying put.
+    holdRecord: (object) => { heldBy = object; },
     openMenu,
     closeMenu,
     menuHit,

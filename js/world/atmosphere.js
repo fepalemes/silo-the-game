@@ -74,3 +74,100 @@ export function lightPoolTexture() {
   poolTexture = new THREE.CanvasTexture(canvas);
   return poolTexture;
 }
+
+// Water dripping from the slabs, in the damp lower silo and the cavern: a
+// few dozen drops falling round the player, each a thin streak that lands
+// on the floor the player stands on and starts again overhead. `rate` (0-1,
+// main.js) is how wet it is here; at 0 nothing is drawn. One draw call.
+export function createDrips(scene, { count = 48, radius = 9 } = {}) {
+  const geometry = new THREE.BoxGeometry(0.008, 0.16, 0.008);
+  const material = new THREE.MeshBasicMaterial({ color: 0xb8c4c8, transparent: true, opacity: 0.55, depthWrite: false });
+  const mesh = new THREE.InstancedMesh(geometry, material, count);
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.frustumCulled = false;
+  mesh.raycast = () => {};
+  mesh.name = "drips";
+  scene.add(mesh);
+  const drops = Array.from({ length: count }, () => ({ x: 0, y: -1e9, z: 0, v: 0, wait: Math.random() * 3 }));
+  const m = new THREE.Matrix4();
+  return {
+    update(eye, floorY, rate, dt) {
+      mesh.visible = rate > 0.01;
+      if (!mesh.visible) return;
+      drops.forEach((d, i) => {
+        if (d.y < floorY) {
+          d.wait -= dt * rate;
+          if (d.wait > 0) { m.makeTranslation(0, -1e5, 0); mesh.setMatrixAt(i, m); return; }
+          const a = Math.random() * Math.PI * 2, r = 1.5 + Math.random() * radius;
+          Object.assign(d, { x: eye.x + Math.cos(a) * r, z: eye.z + Math.sin(a) * r, y: floorY + 3 + Math.random() * 3, v: 0, wait: 0.5 + Math.random() * 2.5 });
+        }
+        d.v += 9.8 * dt;
+        d.y -= d.v * dt;
+        m.makeTranslation(d.x, d.y, d.z);
+        mesh.setMatrixAt(i, m);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+    },
+    mesh,
+  };
+}
+
+// Haze in the light well: two slow curtains of murk turning round the stair,
+// between the stair and the galleries, that give the shaft's air some body
+// when looking across or down it. They ride along with the player's height
+// (the well is the same all the way down) and fade above and below, and
+// where they are seen face-on. Additive and faint; two draw calls. Off on a
+// headset (js/quality.js), where every transparent pixel counts twice.
+export function createShaftHaze(scene, { inner = 9.5, outer = 13.5, height = 70 } = {}) {
+  const uniforms = { uTime: { value: 0 }, uColor: { value: new THREE.Color(0xd8c6a4) }, uStrength: { value: 1 } };
+  const material = new THREE.ShaderMaterial({
+    uniforms,
+    vertexShader: /* glsl */ `
+      varying vec3 vWorld; varying vec3 vNormal; varying float vY;
+      void main() {
+        vec4 w = modelMatrix * vec4(position, 1.0);
+        vWorld = w.xyz;
+        vY = position.y;
+        vNormal = normalize(mat3(modelMatrix) * normal);
+        gl_Position = projectionMatrix * viewMatrix * w;
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float uTime; uniform vec3 uColor; uniform float uStrength;
+      varying vec3 vWorld; varying vec3 vNormal; varying float vY;
+      float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+      void main() {
+        float a = atan(vWorld.z, vWorld.x);
+        vec2 p = vec2(a * 3.0 + uTime * 0.02, vWorld.y * 0.06 - uTime * 0.03);
+        float murk = n(p) * 0.6 + n(p * 2.7 + 3.1) * 0.4;
+        vec3 view = normalize(cameraPosition - vWorld);
+        float edge = 1.0 - abs(dot(view, vNormal));
+        float fade = 1.0 - smoothstep(0.55, 1.0, abs(vY) / ${(height / 2).toFixed(1)});
+        float near = smoothstep(2.0, 7.0, distance(cameraPosition, vWorld));
+        gl_FragColor = vec4(uColor * murk * (0.25 + edge * 0.75) * fade * near * 0.05 * uStrength, 1.0);
+      }`,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+  });
+  const group = new THREE.Group();
+  group.name = "shaft-haze";
+  for (const r of [inner, outer]) {
+    const sheet = new THREE.Mesh(new THREE.CylinderGeometry(r, r, height, 48, 8, true), material);
+    sheet.raycast = () => {};
+    sheet.frustumCulled = false;
+    sheet.renderOrder = 5;
+    group.add(sheet);
+  }
+  scene.add(group);
+  return {
+    update(eye, dt, strength = 1) {
+      group.position.y = eye.y;
+      uniforms.uTime.value += dt;
+      uniforms.uStrength.value = strength;
+    },
+    group,
+  };
+}

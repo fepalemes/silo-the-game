@@ -109,6 +109,48 @@ function tableSetGeometry() {
   return mergeGeometries(parts);
 }
 
+// The outside, live: over the camera's photograph, clouds drifting across
+// the sky, gusts of dust blowing over the hills, the old monitor's lines and
+// its flicker, and the light of the hour (main.js sets SCREEN from the silo's
+// clock: dimmer and bluer at night, warmer at dusk). The photograph stays the
+// material's map, so everything reading it still finds it.
+export const SCREEN = { time: { value: 0 }, day: { value: 1 }, dusk: { value: 0 } };
+function animateScreen(material) {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = SCREEN.time;
+    shader.uniforms.uDay = SCREEN.day;
+    shader.uniforms.uDusk = SCREEN.dusk;
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", `#include <common>
+uniform float uTime; uniform float uDay; uniform float uDusk;
+float sh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float sn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(sh(i), sh(i + vec2(1, 0)), f.x), mix(sh(i + vec2(0, 1)), sh(i + vec2(1, 1)), f.x), f.y); }
+float fbm(vec2 p) { return sn(p) * 0.55 + sn(p * 2.1) * 0.3 + sn(p * 4.3) * 0.15; }`)
+      .replace("#include <map_fragment>", `#include <map_fragment>
+#ifdef USE_MAP
+{
+  vec2 uv = vMapUv;
+  float sky = smoothstep(0.42, 0.75, uv.y);
+  // Clouds: slow, low, the colour of the sky darkened.
+  float cloud = fbm(vec2(uv.x * 4.0 + uTime * 0.012, uv.y * 7.0));
+  diffuseColor.rgb *= mix(1.0, 0.78 + 0.35 * cloud, sky);
+  // Dust blowing across the land in streaks, in gusts.
+  float gust = 0.5 + 0.5 * sin(uTime * 0.21 + sin(uTime * 0.07) * 3.0);
+  float dust = fbm(vec2(uv.x * 2.5 - uTime * 0.09, uv.y * 16.0)) * (1.0 - sky * 0.6);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.34, 0.26), dust * 0.32 * gust);
+  // The hour, then the old monitor: lines, a slow roll, now and then a flicker.
+  diffuseColor.rgb *= mix(vec3(0.18, 0.22, 0.32), vec3(1.0), uDay);
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.25, 0.85, 0.65), uDusk * 0.5);
+  float lines = 0.94 + 0.06 * sin(uv.y * 900.0);
+  float roll = 0.97 + 0.03 * sin(uv.y * 6.0 - uTime * 1.3);
+  float flicker = 1.0 - 0.08 * step(0.985, sh(vec2(floor(uTime * 12.0), 3.0)));
+  diffuseColor.rgb *= lines * roll * flicker;
+}
+#endif`);
+  };
+}
+
 export function buildCafeteria(group, station, roomStart) {
   const R = station.roomHalfW, cx = roomStart + R, H = CAFETERIA_HEIGHT;
   const doorHalf = WORLD.corridorHalfW;
@@ -274,7 +316,9 @@ export function buildCafeteria(group, station, roomStart) {
   frame.position.x = cx;
   group.add(frame);
   const fallback = makeWastelandTexture({ seed: station.level });
-  const screen = new THREE.Mesh(curvedPill(screenR, -SCREEN_HALF, SCREEN_HALF, screenY, screenH), new THREE.MeshBasicMaterial({ map: fallback }));
+  const screenMaterial = new THREE.MeshBasicMaterial({ map: fallback });
+  animateScreen(screenMaterial);
+  const screen = new THREE.Mesh(curvedPill(screenR, -SCREEN_HALF, SCREEN_HALF, screenY, screenH), screenMaterial);
   screen.name = "cafeteria-screen";
   screen.position.x = cx;
   screen.raycast = () => {};

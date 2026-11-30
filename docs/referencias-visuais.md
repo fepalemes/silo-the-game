@@ -441,5 +441,18 @@ Referências novas em `references/`:
 
 Interpretação: a posição da caverna abaixo do 148 (na série ela fica sob o
 144, que lá é o último nível), a forma da torre e das pernas, a quantidade
-de ventiladores. A caverna se visita pelo elevador, mas a máquina em si não
-se escala.
+de ventiladores.
+
+Correções do Felipe, no mesmo dia, e o que mudou:
+
+- O chão da caverna é **água rasa**: uma lâmina d'água de 22 cm sobre a rocha,
+  andável, com ondulação e brilho no ângulo rasante (sem reflexo de verdade,
+  que custaria desenhar a caverna duas vezes).
+- O **túnel** que liga os silos está **fechado** (3ª temporada): é uma porta de
+  aço selada na parede leste. O mistério termina nela, mas ela não abre.
+- O **acesso é escondido e escuro, e só por corda**: o elevador de carga saiu. No
+  148, o corredor da ala DEPÓSITO não tem luz; no fundo da sala há um buraco
+  no chão, a escada desce ao andaime de vigas da perfuratriz e de lá a corda
+  vai até a água.
+- O **gerador fica na lateral** do último andar, pelo corredor da ala — já era
+  assim (sala principal do 144, no fim do corredor que sai da galeria).

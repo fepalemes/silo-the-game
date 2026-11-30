@@ -43,6 +43,9 @@ export function createActivities(saved) {
     trial: () => trial,
     takeJob(next, now) { job = { ...next, started: now, deadline: now + next.seconds }; trial = null; return job; },
     startTrial(now) { trial = { started: now }; job = null; return trial; },
+    // Tokens from elsewhere (a breakdown fixed, a clue) and spent at a counter.
+    earn(n) { stats.tokens += n; },
+    spend(n) { if (stats.tokens < n) return false; stats.tokens -= n; return true; },
     // A jump that skips the stair voids whatever was being timed on it.
     cancel() { const had = Boolean(job || trial); job = null; trial = null; return had; },
     // Called every frame with the level index the player stands on (or null

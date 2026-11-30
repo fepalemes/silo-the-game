@@ -115,13 +115,17 @@ export const SECONDARY_WING = {
 // on every level. Two are not rectangles: on level 1, the sheriff's station
 // is the production's round bull pen (new-references 049-057), and the
 // controlled exit runs to the airlock door (058-065).
+// The hole in the floor of level 148's hidden store, in its wing's frame
+// (station.js cuts the floor round it; world/depths.js puts the ladder in it).
+export const ACCESS_HOLE = (roomStart, roomEnd, hw) => ({ x0: roomEnd - 2.4, x1: roomEnd - 1.1, z0: -hw + 0.55, z1: -hw + 1.85 });
+
 export const SIDE_ROOMS = {
   topo: [
     { kind: "police", label: "XERIFE", shape: "round", radius: 6.5, clearance: 0.75 },
     { kind: "airlock", label: "SAÍDA CONTROLADA", halfW: 2.7, depth: 9.5 },
   ],
   ninho: [{ kind: "cells", label: "CELAS" }, { kind: "deputy", label: "DELEGADO DE PLANTÃO" }],
-  residencial: [{ kind: "mess", label: "SALÃO COMUNITÁRIO" }, { kind: "storage", label: "DEPÓSITO" }],
+  residencial: [{ kind: "mess", label: "SALÃO COMUNITÁRIO" }, { kind: "chapel", label: "CAPELA" }],
   ti: [{ kind: "servers", label: "SERVIDORES" }, { kind: "radio", label: "COMUNICAÇÕES" }],
   judicial: [{ kind: "archive", label: "ARQUIVO DO PACTO" }, { kind: "office", label: "SECRETARIA" }],
   creche: [{ kind: "classroom", label: "SALA DE AULA" }, { kind: "nursery", label: "BERÇÁRIO" }],
@@ -134,7 +138,10 @@ export const SIDE_ROOMS = {
   escavador: [{ kind: "minestores", label: "PAIOL" }, { kind: "workshop", label: "OFICINA DE CAMPO" }],
   minas: [{ kind: "lockers", label: "LAMPISTERIA" }, { kind: "minestores", label: "MINÉRIO" }],
   caverna: [{ kind: "survey", label: "LEVANTAMENTO" }, { kind: "parts", label: "DEPÓSITO" }],
-  limiar: [{ kind: "splice", label: "CAIXA DE CABOS" }, { kind: "storage", label: "DEPÓSITO" }],
+  // The way down to the digging machine (world/depths.js): an unlit store at
+  // the end of an unlit corridor, a hole in its floor, a ladder to the
+  // machine's scaffolding. Labelled like any other store on purpose.
+  limiar: [{ kind: "splice", label: "CAIXA DE CABOS" }, { kind: "access", label: "DEPÓSITO", dark: true, hole: ACCESS_HOLE }],
 };
 
 // The room at the end of wing `i` of a level: its shape and size, and what

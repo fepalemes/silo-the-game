@@ -156,7 +156,9 @@ assert(XR_COMFORT.brisk * XR_COMFORT.fast > XR_COMFORT.brisk && XR_COMFORT.brisk
 // --- quality profiles --------------------------------------------------------
 const q = (query, ua = 'Mozilla/5.0 (Macintosh)') => pickQuality(new URLSearchParams(query), ua);
 const QUEST = 'Mozilla/5.0 (X11; Linux x86_64; Quest 3) AppleWebKit/537.36 OculusBrowser/33.0 Chrome/126 VR Safari/537.36';
-assert.deepEqual(q(''), { name: 'desktop', bloom: true, shadows: true, normalMaps: true, lights: 10, pixelRatio: 1.5, xrFrameRate: null, detail: 62 }, 'the desktop is untouched');
+assert.deepEqual(q(''), { name: 'desktop', bloom: true, shadows: true, normalMaps: true, lights: 10, pixelRatio: 1.5, xrFrameRate: null, detail: 62, haze: true, lampShadows: true }, 'the desktop is untouched');
+assert(!q('', QUEST).haze && !q('', QUEST).lampShadows, 'no shaft haze or lamp shadows on the headset');
+assert(!q('shadows=0').lampShadows && !q('lampshadows=0').lampShadows && q('lampshadows=0').shadows, 'lamp shadows follow ?shadows, and switch off alone');
 assert.equal(q('', QUEST).name, 'quest');
 assert(q('', QUEST).lights < 10 && !q('', QUEST).shadows && !q('', QUEST).bloom, 'the headset gets the cheap per-pixel budget');
 assert.equal(q('bloom=0').bloom, false);

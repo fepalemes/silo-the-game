@@ -65,7 +65,8 @@ const PALETTE = {
   glowAmber: { basic: 0xffb347, boost: 1.4 },
   glowRed: { basic: 0xff4a33, boost: 1.4 },
   glowCyan: { basic: 0x8fe0ff, boost: 1.3 },
-  glowGrow: { basic: 0xe8b6ff, boost: 1.3 },
+  // The grow lights: the farms' violet, the colour the series gives them.
+  glowGrow: { basic: 0xd08cff, boost: 1.55 },
   screen: { basic: 0x2f6b4a, boost: 1.1 },
 };
 
@@ -79,6 +80,16 @@ export function kitMaterial(name) {
       : new THREE.MeshStandardMaterial({ color: spec.color, roughness: spec.roughness ?? 0.8, metalness: spec.metalness ?? 0.04, emissive: spec.emissive ?? 0x000000, side: THREE.DoubleSide }));
   }
   return materials.get(name);
+}
+
+// The silo's lamps when its power fails (main.js): every lit surface the
+// kit made, dimmed together. `glowRed` stays - it is the emergency lighting.
+export function setGlowScale(scale) {
+  for (const [name, material] of materials) {
+    const spec = PALETTE[name];
+    if (spec.basic === undefined || name === "glowRed") continue;
+    material.color.setHex(spec.basic).multiplyScalar((spec.boost || 1) * scale);
+  }
 }
 
 const _m = new THREE.Matrix4();

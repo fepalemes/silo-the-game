@@ -20,6 +20,7 @@ const QUEST = 'Mozilla/5.0 (X11; Linux x86_64; Quest 3) AppleWebKit/537.36 (KHTM
  page.on('console', m => { if (m.type() === 'error' && !m.text().includes('404')) errors.push(m.text()); });
  await page.goto(`${BASE}/`);
  await page.waitForFunction(() => !document.getElementById('start-button').disabled, null, { timeout: 90000 });
+ await page.waitForFunction(() => document.body.dataset.world === 'complete', null, { timeout: 240000, polling: 250 });
  await page.waitForFunction(() => !document.getElementById('vr-button').hidden);
 
  const budget = await page.evaluate(async () => {

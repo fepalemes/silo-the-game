@@ -161,8 +161,13 @@ function parts() {
   pool.rotateX(-Math.PI / 2);
 
   const metal = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.45, side: THREE.DoubleSide });
+  // Wear: a streak running down from its top edge, and a puddle lying flat.
+  const stain = new THREE.PlaneGeometry(1, 1);
+  stain.translate(0, -0.5, 0);
+  const puddle = new THREE.CircleGeometry(0.5, 18);
+  puddle.rotateX(-Math.PI / 2);
   kit = {
-    geometry: { window, door, lamp, vent, rail, stair, stairRail, pipe, pool, concrete: new THREE.BoxGeometry(1, 1, 1) },
+    geometry: { window, door, lamp, vent, rail, stair, stairRail, pipe, pool, stain, puddle, concrete: new THREE.BoxGeometry(1, 1, 1) },
     material: {
       window: new THREE.MeshBasicMaterial({ vertexColors: true }),
       door: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.18 }),
@@ -174,10 +179,35 @@ function parts() {
       // Added on top of the floor's own lighting: the pool light the far
       // galleries cannot get from the few real lights near the player.
       pool: new THREE.MeshBasicMaterial({ map: lightPoolTexture(), color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+      // Rust and damp down the concrete, tinted per streak.
+      stain: new THREE.MeshStandardMaterial({ map: streakTexture(), transparent: true, depthWrite: false, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+      // Standing water: dark and glossy, catching the lamps.
+      puddle: new THREE.MeshStandardMaterial({ color: 0x15181a, roughness: 0.05, metalness: 0.5, transparent: true, opacity: 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     },
     concrete: new Map(),
   };
   return kit;
+}
+
+// A streak of rust or damp: a few runs of different length and width,
+// strongest at the top where the water comes from, ragged at the edges.
+function streakTexture() {
+  const W = 64, Hc = 256, canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = Hc;
+  const ctx = canvas.getContext("2d");
+  const rand = mulberry32(4441);
+  for (let k = 0; k < 9; k++) {
+    const x = 8 + rand() * (W - 16), width = 2 + rand() * 9, len = Hc * (0.35 + rand() * 0.65);
+    const g = ctx.createLinearGradient(0, 0, 0, len);
+    g.addColorStop(0, `rgba(255,255,255,${0.5 + rand() * 0.4})`);
+    g.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = g;
+    for (let y = 0; y < len; y += 4) ctx.fillRect(x + Math.sin(y * 0.05 + k) * 1.5, y, width * (1 - (y / len) * 0.6), 4);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
 }
 
 // Concrete for a wear tier, shared by the boxes and the stairs.
@@ -345,12 +375,30 @@ function dressPanel(b, station, panel, rand, profile) {
   // Services: a riser pipe at the panel's edge, a conduit along the storey line.
   if (rand() < 0.32) pipe(rand() < 0.5 ? w / 2 - 0.14 : -w / 2 + 0.14, 0, TOP, 0.11, 0.05 + rand() * 0.035);
   if (rand() < 0.22) b.pipe.push(frame(panel, y0, 0, H - 0.28, 0.1, 0.045, w * 1.02, 0.045, 0, Math.PI / 2), new THREE.Color(0.3, 0.31, 0.32));
+
+  // --- Wear, deeper down --------------------------------------------------
+  // The production notes describe the lower silo as damp and grimy: rust
+  // and damp run down the walls from the floor lines and the balconies, more
+  // of it the deeper the level, and below the mids water stands at the foot
+  // of the wall.
+  const wear = Math.min(1, Math.max(0, (station.level - 25) / 115));
+  const streaks = Math.floor(wear * 2.5 + rand() * (0.5 + wear * 2));
+  for (let k = 0; k < streaks; k++) {
+    const top = rand() < 0.55 ? H - 0.06 : TOP - 0.3;
+    const rust = rand() < 0.45 + wear * 0.3;
+    const tone = rust ? new THREE.Color(0.5, 0.27, 0.13) : new THREE.Color(0.16, 0.16, 0.15);
+    b.stain.push(frame(panel, y0, (rand() - 0.5) * (w - 0.8), top, 0.17, 0.4 + rand() * 0.8, 1.2 + rand() * (1.5 + wear * 2), 1), tone.multiplyScalar(0.8 + rand() * 0.4));
+  }
+  if (station.level >= 70 && rand() < wear * 0.8) {
+    const size = 0.8 + rand() * 1.6;
+    b.puddle.push(frame(panel, y0 + 0.016, (rand() - 0.5) * (w - 1), 0, 0.9 + rand() * 1.6, size, 1, size * (0.5 + rand() * 0.4)));
+  }
 }
 
 // --- The silo ----------------------------------------------------------------
 
 function newBatches() {
-  return { concrete: new Batch(), stair: new Batch(), window: new Batch(), door: new Batch(), lamp: new Batch(), vent: new Batch(), rail: new Batch(), stairRail: new Batch(), pipe: new Batch(), pool: new Batch() };
+  return { concrete: new Batch(), stair: new Batch(), window: new Batch(), door: new Batch(), lamp: new Batch(), vent: new Batch(), rail: new Batch(), stairRail: new Batch(), pipe: new Batch(), pool: new Batch(), stain: new Batch(), puddle: new Batch() };
 }
 
 function instanced(group, geometry, material, batch, name) {
@@ -370,9 +418,15 @@ export function buildFacades(scene, layout, { range = RANGE } = {}) {
   const k = parts();
   const chunks = [];
   // The top level is dressed by hand (exemplar.js) under its own ceiling.
-  const levels = layout.stations.filter((s) => s.index > 0 && s.panels);
+  const levels = layout.stations.filter((s) => s.index > 0);
+  // Each block is built on demand once its levels are (their wall panels
+  // say where doors and plates already are): where it is, which levels it
+  // needs, and how to build it.
   for (let start = 0; start < levels.length; start += BLOCK) {
     const block = levels.slice(start, start + BLOCK);
+    const top = block[0].y + TOP, bottom = block[block.length - 1].y;
+    const y = (top + bottom) / 2, half = (top - bottom) / 2;
+    chunks.push({ y, half, levels: block.map((s) => s.index), build: () => {
     const b = newBatches();
     for (const station of block) {
       const profile = profileFor(station.level);
@@ -404,10 +458,11 @@ export function buildFacades(scene, layout, { range = RANGE } = {}) {
     instanced(hardware, k.geometry.stairRail, k.material.stairRail, b.stairRail, "stair-railings");
     instanced(hardware, k.geometry.pipe, k.material.pipe, b.pipe, "pipes");
     instanced(group, k.geometry.pool, k.material.pool, b.pool, "light-pools");
+    instanced(group, k.geometry.stain, k.material.stain, b.stain, "stains");
+    instanced(group, k.geometry.puddle, k.material.puddle, b.puddle, "puddles");
     scene.add(group, hardware);
-    const top = block[0].y + TOP, bottom = block[block.length - 1].y;
-    const y = (top + bottom) / 2, half = (top - bottom) / 2;
-    chunks.push({ group, y, half, range }, { group: hardware, y, half, range: range * 0.4 });
+    return [{ group, y, half, range }, { group: hardware, y, half, range: range * 0.4 }];
+    } });
   }
   return chunks;
 }

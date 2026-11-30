@@ -509,7 +509,7 @@ assert(approx(slopeOuterRadius(0.5), WORLD.stairOuterR), "slope radius at t=0.5 
 {
   // Every department has its two side rooms, and every room stays inside the
   // silo's shell, round or rectangular.
-  const KINDS = ["police", "airlock", "cells", "deputy", "archive", "office", "classroom", "nursery", "seedbank", "hydroponics", "tailor", "bar", "ward", "pharmacy", "pumps", "lab", "servers", "radio", "workshop", "parts", "control", "lockers", "minestores", "survey", "splice", "mess", "storage"];
+  const KINDS = ["police", "airlock", "cells", "deputy", "archive", "office", "classroom", "nursery", "seedbank", "hydroponics", "tailor", "bar", "ward", "pharmacy", "pumps", "lab", "servers", "radio", "workshop", "parts", "control", "lockers", "minestores", "survey", "splice", "mess", "storage", "chapel", "access"];
   const roomStart = WORLD.landingR + WORLD.corridorLen;
   for (const st of STATIONS) {
     assert(SIDE_ROOMS[st.id]?.length === WING_OFFSETS.length - 1, `${st.id} has its side rooms`);

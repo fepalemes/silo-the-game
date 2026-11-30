@@ -32,7 +32,7 @@ export const RESIDENTIAL = {
     {x0:45.3,x1:47.35,side:-1,depth:1.08},
   ],
   rooms: [
-    {id:'apt-28-a',label:'28-A · INDIVIDUAL',side:1,index:0,kind:'home'},
+    {id:'apt-28-a',label:'28-A · SEU QUARTO',side:1,index:0,kind:'home'},
     {id:'apt-28-b',label:'28-B · FAMILIAR',side:1,index:1,kind:'home',recess:.3},
     {id:'apt-28-c',label:'28-C · SUPERVISÃO',side:1,index:2,kind:'home',recess:.15},
     {id:'laundry-28',label:'LAVANDERIA',side:-1,index:0,kind:'laundry'},

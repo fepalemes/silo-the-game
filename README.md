@@ -176,6 +176,19 @@ está preso a `<= 1,323` rad — e há teste travando isso.
 
 ## Sobre performance
 
+**Carregamento progressivo** (`js/world/index.js`): o mundo é uma fila de
+~360 tarefas (lances de escada, níveis, blocos de fachada, a caverna),
+construídas da mais próxima do jogador para a mais distante. Antes do primeiro
+quadro só sobe o entorno (±45 m); o resto vem alguns milissegundos por quadro,
+já jogando (menos no óculos). Medido num Mac com Radeon Pro 555: de 4,5 s para
+~1,3–2,3 s até poder jogar, e o silo inteiro pronto ~3 s depois. Viagens pelo
+menu constroem o destino na hora. `?progressive=0` constrói tudo de uma vez;
+as verificações automáticas esperam `body[data-world=complete]`.
+
+**Medidor** (`?perf=1`): FPS, draw calls e triângulos na tela e no pulso do
+óculos — é o que falta medir no Quest.
+
+
 O custo por frame escala com o que está **visível**, não com o tamanho do
 mundo — o three.js faz frustum culling. Medido em 22/11/2026 (148 níveis,
 galerias de pé-direito duplo, fachadas e salas novas), renderização por
@@ -226,6 +239,10 @@ como engasgo ao chegar num andar novo.
 | `E`         | Examinar registros, falar com as pessoas, pegar objetos |
 | `Esc`       | Pausar (libera o mouse); na pausa, ir para um setor já visitado |
 | `P`         | Salvar progresso        |
+| `I`         | Mochila (comer, ver, trocar a pilha) |
+| `F`         | Lanterna                |
+| `1`–`9`     | Escolher num balcão, na mochila, no baú |
+| `W` / `S` numa escada ou corda | Subir / descer |
 
 No óculos (ver "No óculos (Meta Quest)" abaixo):
 
@@ -233,9 +250,11 @@ No óculos (ver "No óculos (Meta Quest)" abaixo):
 | -------------------------------- | ----------------------------- |
 | Analógico esquerdo               | Andar, na direção do olhar    |
 | Analógico direito                | Girar em passos de 30°        |
-| Gatilho (mão direita)            | Examinar, falar, pegar, abrir / fechar; no menu, escolher |
-| Empunhadura (qualquer mão) ou clique no analógico | Correr        |
-| Y ou B                           | Menu: continuar, ir para um setor visitado, salvar, velocidade normal/rápida, modo sentado, recalibrar altura, sair do VR |
+| Gatilho (mão direita)            | Examinar, falar, pegar, abrir / fechar; no menu, escolher; apontado para um volante, gira um quarto |
+| Empunhadura perto de degraus, corda, relíquia, papel ou volante | Agarrar: subir puxando, segurar o objeto para ler (soltar guarda), girar o volante torcendo o pulso |
+| Empunhadura longe de tudo, ou clique no analógico | Correr |
+| X ou A                           | Lanterna na mão livre |
+| Y ou B                           | Menu: continuar, mochila, ir para um setor visitado, salvar, velocidade normal/rápida, modo sentado, recalibrar altura, sair do VR |
 | Andar de verdade                 | Anda — o corpo segue a cabeça |
 
 O botão de menu do próprio controle é do sistema e não chega à página, por
@@ -355,20 +374,52 @@ do menu do óculos.
 ## O fundo do silo
 
 - **O salão do gerador** (nível 144, `js/world/generator.js`): redondo, 26,8 m
-  de diâmetro e 18 m de altura, a partir do modelo do set nas referências. O
-  tambor enferrujado pendurado sobre o plinto octogonal com consoles e a
-  escotilha de volante, passarelas laranja até as plataformas de bombas, a
-  passarela no alto da parede e as vigas da ponte rolante.
+  de diâmetro e 18 m de altura, a partir do modelo do set nas referências.
+  Fica na lateral do nível, no fim do corredor que sai da galeria; não embaixo
+  da escada. O tambor enferrujado pendurado sobre o plinto octogonal, as
+  passarelas laranja, a passarela no alto da parede, as vigas da ponte rolante.
 - **O piso dos exaustores** (`js/world/depths.js`): o poço tem chão no 144, um
   metro abaixo das galerias, com seis grandes ventiladores engradados que
-  giram, chaminés gradeadas, canos e lâmpadas âmbar. Ele fecha o poço: os
-  níveis 145 a 148 ficam abaixo, acessados pela escada.
-- **O Vão do Escavador**: sob o 148 há uma caverna da largura do silo com a
-  máquina que o cavou — a torre de tubulação e plataformas iluminadas,
-  a escada de treliça, as quatro pernas com rodas de corte. Vê-se pelo fundo
-  aberto do poço e se desce até ela pelo **elevador de carga** na parede da
-  galeria do 148 (há outro para subir). No chão da caverna dá para andar em
-  volta da máquina.
+  giram. Na galeria do 144 ficam o **quadro de energia** (alavanca) e o
+  **quadro dos exaustores** (volante), onde se consertam as panes.
+- **O Vão do Escavador**: sob o 148, uma caverna da largura do silo com a
+  máquina que o cavou, de pé numa **lâmina d'água rasa** (anda-se dentro dela).
+  O acesso é escondido e escuro, como no set: no 148, no fim do corredor apagado
+  do **DEPÓSITO**, há um **buraco no chão**; uma **escada** desce dez metros até o
+  **andaime** de vigas sob o teto da caverna, que vai até o mastro da máquina; de
+  uma plataforma lateral do andaime, uma **corda** desce até a água. No PC, E
+  agarra e W/S sobe e desce; no óculos, aperte a empunhadura perto dos degraus
+  ou da corda e puxe com as mãos (o analógico também serve).
+- Na própria máquina, uma escada de mão leva a uma **plataforma de manutenção**
+  a 8 m. Na parede leste fica o **túnel selado** que, pela história, liga os
+  silos entre si — fechado, como na série até a 3ª temporada.
+
+## Viver no silo (`js/life.js`)
+
+- **Relógio e turnos.** Um dia do silo dura meia hora de jogo e só passa
+  enquanto se joga. À noite (22h–6h) as luzes baixam e esfriam, há menos gente
+  pelas galerias e o mercado fecha; as pessoas da jornada ficam nos postos.
+- **Fome e energia** (escondidas no modo livre). Com fome não se corre; exausto,
+  anda-se mais devagar. Nada mata ninguém.
+- **Fichas, lojas e mochila.** As fichas das entregas, das panes e das pistas
+  compram comida, chá, pilhas, sementes, um rádio e uma luminária nos balcões
+  do Refeitório (1), da Quitanda (28), do Bazar (68) e da Cantina da Mecânica
+  (128). A mochila (I, ou "Mochila" no menu do óculos) tem 10 espaços.
+- **O seu quarto, 28-A.** A cama (dormir até as 06:30), o baú (o que não cabe na
+  mochila; relíquias guardadas aparecem na estante), o canteiro de tomate
+  (regar uma vez por dia, colher em três), o fogareiro (sopa caseira) e, se
+  comprados, o rádio (toca uma musiquinha) e a luminária.
+- **Panes.** De tempos em tempos a energia cai (luz de emergência vermelha) ou
+  os exaustores param (o ar do poço engrossa). Conserta-se no 144 por fichas,
+  ou os mecânicos resolvem sozinhos em alguns minutos.
+- **Lanterna** (F, ou X/A no óculos, na mão livre): gasta pilha.
+
+## O mistério (`js/mystery.js`)
+
+Depois da jornada, três capítulos sobre o cabo do Limiar que não alimenta
+nada dentro do Silo 18. Cada um pede três pistas em três departamentos e
+termina numa coisa que só cede com as três: o rádio das Comunicações, ouvido
+de madrugada; o livro de chamada da Creche; e a porta do túnel selado, no Vão.
 
 ## O que existe nesta versão
 

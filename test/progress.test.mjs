@@ -47,8 +47,21 @@ assert(createSaveStore(()=>({setItem(){throw Error('full')}}),layout,'test').sav
   assert.equal(currentStep(run.completed()).id, 'vault', 'the fifth relic finishes the hunt on its own');
   run.complete(talkTo('tecnico', run.completed()).complete);
   run.read('limiar');
-  assert.equal(currentStep(run.completed()), null, 'the record at the bottom ends the journey');
+  assert.equal(currentStep(run.completed()).id, 'ch1', 'the record at the bottom ends the journey and opens the mystery');
+  // The mystery (mystery.js): three clues open each chapter's lock.
+  const { CLUES, MYSTERY } = await import('../js/mystery.js');
+  assert(hintFor(currentStep(run.completed()), run.items(), run.clues()).startsWith('Faltam 3'), 'a chapter counts its clues');
+  assert(!run.find('bogus') && run.find('escuta') && !run.find('escuta'), 'a clue is found once');
+  for (const step of MYSTERY) {
+    assert.equal(currentStep(run.completed()).id, step.id, `the mystery goes in order (${step.id})`);
+    if (step.clues) for (const id of step.clues) run.find(id);
+    else run.complete(step.id);
+  }
+  assert.equal(currentStep(run.completed()), null, 'the sealed tunnel ends the story');
   assert.equal(run.completed().length, ALL.length);
+  assert.equal(CLUES.length, 9);
+  assert(store.save(p, run.snapshot()).save && createProgress(store.load().save.progress).clues().length === 9, 'clues survive a save');
+  assert(store.save(p, { ...run.snapshot(), clues: ['bogus'] }).error, 'an unknown clue is refused');
   assert(store.save(p, run.snapshot()).save && createProgress(store.load().save.progress).items().length === RELICS.length, 'relics survive a save');
   assert(store.save(p, { ...run.snapshot(), items: ['bogus'] }).error, 'an unknown relic is refused');
 }
@@ -77,7 +90,7 @@ assert(createSaveStore(()=>({setItem(){throw Error('full')}}),layout,'test').sav
   assert(validStats(undefined) && validStats(a.stats()) && !validStats({ deliveries: -1 }), 'tallies validate');
   const saved = createProgress(); saved.setStats(a.stats());
   assert(store.save(p, saved.snapshot()).save && createProgress(store.load().save.progress).stats().bestDescent === 130, 'the record survives a save');
-  const old = { ...saved.snapshot() }; delete old.stats; delete old.items; delete old.visited;
-  assert(store.save(p, old).save, 'a save from before the tallies still loads');
+  const old = { ...saved.snapshot() }; delete old.stats; delete old.items; delete old.visited; delete old.clues;
+  assert(store.save(p, old).save, 'a save from before the tallies, the clues and the life still loads');
 }
-console.log('PROGRESS TESTS PASSED: roundtrip, orientation, out-of-order objectives, corrupt/incompatible saves, denied storage, quota failure, the journey from the sheriff to the bottom, deliveries and the stair race');
+console.log('PROGRESS TESTS PASSED: roundtrip, orientation, out-of-order objectives, corrupt/incompatible saves, denied storage, quota failure, the journey from the sheriff to the bottom, the mystery to the sealed tunnel, deliveries and the stair race');

@@ -37,6 +37,53 @@ function finish(kit, station, spec, x0, x1, { lights = 1, color = 0xfff0d8, inte
   kit.finish();
 }
 
+// A child's drawing in crayon: one of a few subjects, wobbly lines.
+const drawings = new Map();
+function kidDrawing(seed) {
+  const subject = seed % 5;
+  if (drawings.has(subject)) return drawings.get(subject);
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 196;
+  const ctx = canvas.getContext("2d"), rand = mulberry32(seed * 31 + 7);
+  ctx.fillStyle = "#efe6cf";
+  ctx.fillRect(0, 0, 256, 196);
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  const line = (colour, width, points) => {
+    ctx.strokeStyle = colour;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    points.forEach(([x, y], i) => (i ? ctx.lineTo(x + (rand() - 0.5) * 3, y + (rand() - 0.5) * 3) : ctx.moveTo(x, y)));
+    ctx.stroke();
+  };
+  const circle = (colour, x, y, r, fill = false) => { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); if (fill) { ctx.fillStyle = colour; ctx.fill(); } else { ctx.strokeStyle = colour; ctx.lineWidth = 5; ctx.stroke(); } };
+  const person = (x, colour, h = 60) => { circle("#3a2a20", x, 120 - h, 10); line(colour, 6, [[x, 130 - h], [x, 160 - h / 3]]); line(colour, 5, [[x - 16, 140 - h / 1.4], [x + 16, 140 - h / 1.4]]); line("#3a3a5a", 5, [[x - 10, 175], [x, 160 - h / 3], [x + 10, 175]]); };
+  if (subject === 0) { // the stair, round and round
+    for (let k = 0; k < 6; k++) line("#6a6a72", 6, [[60, 30 + k * 26], [196, 40 + k * 26], [60, 52 + k * 26]]);
+    person(200, "#c23a2a", 50);
+  } else if (subject === 1) { // the hills on the screen, and a sun
+    line("#7a6a4a", 7, [[0, 150], [60, 110], [120, 140], [190, 100], [256, 135]]);
+    circle("#e8a62a", 196, 50, 26, true);
+    for (let k = 0; k < 10; k++) { const a = (k / 10) * Math.PI * 2; line("#e8a62a", 4, [[196 + Math.cos(a) * 34, 50 + Math.sin(a) * 34], [196 + Math.cos(a) * 48, 50 + Math.sin(a) * 48]]); }
+  } else if (subject === 2) { // the family
+    person(70, "#2a6aa8", 70); person(130, "#c23a2a", 64); person(185, "#3a8a4a", 40);
+    line("#c23a2a", 4, [[110, 30], [118, 22], [126, 30], [118, 42], [110, 30]]);
+  } else if (subject === 3) { // the silo, from the side
+    line("#55555f", 6, [[70, 20], [70, 180], [186, 180], [186, 20]]);
+    for (let k = 1; k < 7; k++) line("#8a8a92", 3, [[70, 20 + k * 23], [186, 20 + k * 23]]);
+    circle("#e8a62a", 128, 10, 14, true);
+  } else { // a tree, from a book
+    line("#6a4a2a", 12, [[128, 180], [128, 100]]);
+    circle("#3a8a4a", 128, 80, 46, true);
+    for (let k = 0; k < 5; k++) circle("#c23a2a", 100 + rand() * 56, 60 + rand() * 40, 6, true);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  drawings.set(subject, texture);
+  return texture;
+}
+
 // --- Up top -------------------------------------------------------------------
 
 // The sheriff's station (new-references 049-057): a round bull pen with four
@@ -387,6 +434,15 @@ function classroom(group, station, x0, x1, hw, spec) {
   // Drawings on the side walls, a shelf of books, the silo poster.
   const colours = ["paintRed", "paintBlue", "paintOrange", "fabricMustard", "paintTeal", "fabricGreen"];
   for (let k = 0; k < 6; k++) wallPanel(kit, x0 + 1.4 + k * 0.7, 1.9 + (k % 2) * 0.25, hw - 0.02, 0.45, 0.35, colours[k], { rotY: Math.PI });
+  // The children's drawings pinned over them: the stair, the screen's
+  // hills, a sun nobody has seen, the family.
+  for (let k = 0; k < 6; k++) {
+    const drawing = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.32), new THREE.MeshStandardMaterial({ map: kidDrawing(station.level * 13 + k), roughness: 0.9 }));
+    drawing.position.set(x0 + 1.4 + k * 0.7, 1.9 + (k % 2) * 0.25, hw - 0.035);
+    drawing.rotation.y = Math.PI;
+    drawing.rotation.z = (rand() - 0.5) * 0.12;
+    group.add(drawing);
+  }
   wallPanel(kit, x0 + 3.5, 1.8, -hw + 0.02, 0.8, 1.6, "paper", { rotY: 0 });
   for (let k = 0; k < 8; k++) kit.box(x0 + 3.5, 1.15 + k * 0.17, -hw + 0.04, 0.6 - Math.abs(k - 3.5) * 0.06, 0.12, 0.01, "darkConcrete", { solid: false });
   shelf(kit, x0 + 0.4, hw - 0.9, { rotY: Math.PI / 2, w: 1.0, d: 0.35, h: 1.4, levels: 4, mat: "paleWood",
@@ -457,7 +513,7 @@ function hydroponics(group, station, x0, x1, hw, spec) {
   kit.cyl(x1 - 0.7, 0.7, 0, 0.5, 1.4, "paintBlue", { seg: 16 });
   personAt(group, x0 + 3.2, -0.9, Math.PI, "work", { wear: "farm" });
   kit.rod([x1 - 0.7, 1.4, 0], [x1 - 0.7, 2.9, 0], 0.04, "paintBlue");
-  finish(kit, station, spec, x0, x1, { lights: 2, color: 0xf0d8ff, intensity: 9 });
+  finish(kit, station, spec, x0, x1, { lights: 2, color: 0xc48cff, intensity: 11 });
 }
 
 // --- Trade --------------------------------------------------------------------
@@ -839,7 +895,70 @@ function storage(group, station, x0, x1, hw, spec) {
   finish(kit, station, spec, x0, x1, { lights: 1, color: 0xfff0d8, intensity: 9 });
 }
 
+// The residential floor's chapel, improvised in what was a store: benches
+// from the canteen, an altar that is a workbench under a cloth, candles, a
+// sun painted on the end wall by someone who had only heard of one, and a
+// wall of notes and photographs for the people who went out to clean.
+function chapel(group, station, x0, x1, hw, spec) {
+  const { kit, rand } = setup(group, station, spec);
+  for (const x of [x0 + 1.6, x0 + 2.7, x0 + 3.8]) for (const z of [-1.7, 1.7]) bench(kit, x, z, { rotY: Math.PI, len: 1.8, mat: "darkWood" });
+  personAt(group, x0 + 2.7, 1.5, Math.PI / 2, "sit");
+  personAt(group, x0 + 3.8, -1.9, Math.PI / 2, "sit");
+  // The altar: a bench under a linen cloth, candles on it and before it.
+  kit.span(x1 - 1.3, x1 - 0.5, 0, 0.92, -0.9, 0.9, "darkWood");
+  kit.span(x1 - 1.35, x1 - 0.45, 0.92, 0.95, -1.0, 1.0, "linen", { solid: false });
+  for (let k = 0; k < 7; k++) {
+    const z = -0.75 + k * 0.25, h = 0.12 + rand() * 0.18;
+    kit.cyl(x1 - 0.85, 0.95 + h / 2, z, 0.025, h, "paper", { seg: 8, solid: false });
+    kit.box(x1 - 0.85, 0.97 + h, z, 0.025, 0.05, 0.025, "glowWarm", { solid: false });
+  }
+  for (let k = 0; k < 9; k++) {
+    const z = -1.4 + rand() * 2.8, h = 0.08 + rand() * 0.2;
+    kit.cyl(x1 - 1.7 - rand() * 0.4, h / 2, z, 0.03, h, "paper", { seg: 8, solid: false });
+    kit.box(x1 - 1.7, h + 0.03, z, 0.02, 0.04, 0.02, "glowWarm", { solid: false });
+  }
+  // The painted sun over it.
+  const sun = new THREE.Mesh(new THREE.CircleGeometry(0.55, 32), kitMaterial("paintOrange"));
+  sun.position.set(x1 - 0.02, 2.2, 0);
+  sun.rotation.y = -Math.PI / 2;
+  group.add(sun);
+  for (let k = 0; k < 12; k++) kit.box(x1 - 0.025, 2.2 + Math.sin((k / 12) * Math.PI * 2) * 0.82, Math.cos((k / 12) * Math.PI * 2) * 0.82, 0.01, 0.06, 0.32, "fabricMustard", { rotX: (k / 12) * Math.PI * 2, solid: false });
+  // The memorial wall: notes and photographs, pinned up over years.
+  for (let k = 0; k < 46; k++) {
+    const x = x0 + 0.8 + rand() * (x1 - x0 - 2.4), y = 1.0 + rand() * 1.5;
+    kit.box(x, y, -hw + 0.02, 0.12 + rand() * 0.12, 0.1 + rand() * 0.14, 0.008, rand() < 0.3 ? "darkConcrete" : rand() < 0.5 ? "linen" : "paper", { rotZ: (rand() - 0.5) * 0.3, solid: false });
+  }
+  kit.sign(["MEMORIAL", "OS QUE SAÍRAM PARA LIMPAR"], { x: x0 + 3.2, y: 2.75, z: -hw + 0.04, w: 1.6, h: 0.44, rotY: 0, fg: 0x2a2418, bg: 0xd8cfb8 });
+  finish(kit, station, spec, x0, x1, { lights: 1, color: 0xffb36a, intensity: 6, panels: false });
+}
+
+// Level 148's unlit store, and the way down to the digging machine: a few
+// crates nobody has moved in years, the grate pried off a hole in the floor
+// and leant against the wall, a broken rail round two sides of the hole. The
+// ladder in it is the cavern's (depths.js). No light of its own: the lantern
+// (F, or X/A in a headset) is what finds it.
+function access(group, station, x0, x1, hw, spec) {
+  const { kit, rand } = setup(group, station, spec);
+  const h = spec.hole(x0, x1, hw);
+  for (let k = 0; k < 5; k++) crate(kit, x0 + 0.8 + (k % 3) * 0.8, Math.floor(k / 3) * 0.7, hw - 0.6, { s: 0.7, mat: k % 2 ? "paleWood" : "cardboard", rotY: rand() * 0.3 });
+  barrel(kit, x0 + 0.6, -hw + 0.6, { mat: "rust" });
+  for (let k = 0; k < 6; k++) kit.box(x0 + 1.5 + rand() * 3, 0.02, -0.5 + rand() * 2, 0.4 + rand() * 0.5, 0.02, 0.3 + rand() * 0.4, "darkConcrete", { rotY: rand() * 3, solid: false });
+  // The grate, leant against the end wall.
+  kit.box(x1 - 0.2, 0.75, h.z1 + 0.9, 0.05, 1.4, 1.3, "darkMetal", { rotZ: 0.12, solid: false });
+  for (let k = 0; k < 6; k++) kit.box(x1 - 0.18, 0.75, h.z1 + 0.4 + k * 0.2, 0.06, 1.35, 0.03, "rust", { rotZ: 0.12, solid: false });
+  // The hole's lip and its broken rail; the hole itself is not walkable.
+  for (const [a, b, c, d] of [[h.x0 - 0.06, h.x0, h.z0, h.z1], [h.x1, h.x1 + 0.06, h.z0, h.z1], [h.x0, h.x1, h.z0 - 0.06, h.z0], [h.x0, h.x1, h.z1, h.z1 + 0.06]]) kit.span(a, b, -1.2, 0.02, c, d, "darkConcrete", { solid: false });
+  for (const z of [h.z0 - 0.15, h.z1 + 0.15]) kit.cyl(h.x0 - 0.15, 0.5, z, 0.03, 1.0, "paintOrange", { seg: 6, solid: false });
+  kit.rod([h.x0 - 0.15, 0.98, h.z1 + 0.15], [h.x0 - 0.15, 0.98, h.z0 + 0.4], 0.025, "paintOrange");
+  kit.rod([h.x0 - 0.15, 0.98, h.z0 - 0.15], [h.x0 + 0.5, 0.5, h.z0 - 0.15], 0.025, "paintOrange");
+  kit.block((h.x0 + h.x1) / 2, (h.z0 + h.z1) / 2, h.x1 - h.x0 + 0.1, h.z1 - h.z0 + 0.1);
+  // Scrawled on the wall over it, in chalk.
+  kit.sign(["NÃO DESÇA", "↓"], { x: x1 - 0.03, y: 1.9, z: (h.z0 + h.z1) / 2, w: 0.8, h: 0.4, rotY: -Math.PI / 2, fg: 0xd8d2c0, bg: 0x2a2c2a });
+  kit.finish();
+}
+
 export const SIDE_ROOM_BUILDERS = {
+  access, chapel,
   police, airlock, cells, deputy, archive, office, classroom, nursery, seedbank, hydroponics, tailor, bar, ward, pharmacy,
   pumps, lab, servers, radio, workshop, parts, control, lockers, minestores, survey, splice, mess, storage,
 };

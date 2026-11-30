@@ -55,8 +55,12 @@ export function buildServiceRisers(scene, layout) {
   const barGeo = new THREE.BoxGeometry(0.035, 0.72, 0.035);
   const collarGeo = new THREE.CylinderGeometry(0.78, 0.78, 0.36, 12);
   const blocks = [];
+  // Each block is built on demand (index.js builds the silo nearest the
+  // player first): what is returned is where it is and how to build it.
   for (let first = 0; first < stations.length; first += BLOCK) {
     const slice = stations.slice(first, first + BLOCK);
+    const top = slice[0].y + WORLD.roomHeight, bottom = slice[slice.length - 1].y;
+    blocks.push({ y: (top + bottom) / 2, half: (top - bottom) / 2, build: () => {
     const group = new THREE.Group();
     scene.add(group);
     const lamps = [], bands = [], bars = [], collars = [];
@@ -77,8 +81,8 @@ export function buildServiceRisers(scene, layout) {
     addInstancedBatch(group, bandGeo, pipeMat, bands);
     addInstancedBatch(group, barGeo, pipeMat, bars);
     addInstancedBatch(group, collarGeo, pipeMat, collars);
-    const top = slice[0].y + WORLD.roomHeight, bottom = slice[slice.length - 1].y;
-    blocks.push({ group, y: (top + bottom) / 2, half: (top - bottom) / 2 });
+    return { group, y: (top + bottom) / 2, half: (top - bottom) / 2 };
+    } });
   }
   return blocks;
 }
@@ -164,6 +168,10 @@ export function buildVerticalStructure(layout) {
     const top = k === 0 ? Infinity : stations[k].y - 0.6;
     const bottom = k + SLICE_LEVELS < stations.length ? stations[k + SLICE_LEVELS].y - 0.6 : -Infinity;
     const clip = ([a, b]) => [Math.min(a, top), Math.max(b, bottom)];
+    const [s0, s1] = clip(span.shell), [r0] = clip(span.risers), [, g1] = clip(span.columns);
+    const y0 = Math.min(s0, r0), y1 = Math.max(s1, g1);
+    // Built on demand, like the risers' blocks.
+    chunks.push({ y: (y0 + y1) / 2, half: (y0 - y1) / 2, range: 160, build: () => {
     const group = new THREE.Group();
     // world-check.cjs tells the silo's own shell from the level's insides by this name.
     group.name = "structure";
@@ -172,7 +180,6 @@ export function buildVerticalStructure(layout) {
       mesh.name = name;
       group.add(mesh);
     };
-    const [s0, s1] = clip(span.shell);
     add([cylinderSlice(R, s1, s0, 72, 9, { open: true })], mats.shell, "shell");
     add(Array.from({ length: 36 }, (_, i) => {
       const a = (i / 36) * Math.PI * 2;
@@ -183,12 +190,12 @@ export function buildVerticalStructure(layout) {
     const [c0, c1] = clip(span.core);
     add([cylinderSlice(DOME.column, c1, c0, 32, 4)], mats.core, "core");
     add([0.2, 0.32, 0.44, 3.3].map((a) => at(cylinderSlice(0.06, c1, c0, 8, 4), (DOME.column + 0.08) * Math.cos(a), (DOME.column + 0.08) * Math.sin(a))), mats.conduits, "core-conduits");
-    const [g0, g1] = clip(span.columns);
+    const [g0] = clip(span.columns);
     add(GALLERY_COLUMNS.angles.map((a) => at(cylinderSlice(GALLERY_COLUMNS.radius, g1, g0, 28, 3.5, { open: true }), GALLERY_COLUMNS.r * Math.cos(a), GALLERY_COLUMNS.r * Math.sin(a))), mats.columns, "gallery-columns");
-    const [r0, r1] = clip(span.risers);
+    const [, r1] = clip(span.risers);
     add(RISERS.angles.map((a) => at(cylinderSlice(0.62, r1, r0, 12, 4), RISERS.r * Math.cos(a), RISERS.r * Math.sin(a))), mats.risers, "riser-pipes");
-    const y0 = Math.min(s0, r0), y1 = Math.max(s1, g1);
-    chunks.push({ group, y: (y0 + y1) / 2, half: (y0 - y1) / 2, range: 160 });
+    return { group, y: (y0 + y1) / 2, half: (y0 - y1) / 2, range: 160 };
+    } });
   }
   return chunks;
 }
